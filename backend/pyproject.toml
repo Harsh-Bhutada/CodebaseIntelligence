@@ -17,6 +17,7 @@ dependencies = [
   "chromadb>=0.6.0,<2.0.0",
   "sentence-transformers>=3.3.0,<6.0.0",
   "groq>=0.13.0,<2.0.0",
+  "networkx>=3.3,<4.0",
 ]
 
 [[tool.uv.index]]
@@ -60,3 +61,7 @@ strict = true
 mypy_path = "."
 packages = ["app"]
 plugins = ["pydantic.mypy"]
+
+[[tool.mypy.overrides]]
+module = ["networkx", "networkx.*"]
+ignore_missing_imports = true
