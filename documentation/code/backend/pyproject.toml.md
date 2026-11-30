@@ -5,15 +5,16 @@ Defines Python package metadata, Python version constraints (`>=3.12,<3.13`), Ph
 
 ## Key Sections
 - `[project]`: `codebase-intelligence-backend` v`0.1.0`, `requires-python = ">=3.12,<3.13"`.
-- Runtime dependencies: `fastapi`, `uvicorn[standard]`, `pydantic`, `pydantic-settings`, `sqlalchemy`, `psycopg[binary]`.
+- Runtime dependencies: `fastapi`, `uvicorn[standard]`, `pydantic`, `pydantic-settings`, `sqlalchemy`, `psycopg[binary]` (Phase 00), `chromadb`, `sentence-transformers`, `groq` (Phase 01), and `networkx>=3.3,<4.0` (explicitly declared in Phase 02, resolved at `3.7`).
+- `[[tool.uv.index]]` & `[tool.uv.sources]`: Routes `torch` to `https://download.pytorch.org/whl/cpu` on Windows/Linux so CPU-only PyTorch is installed without unnecessary CUDA GPU packages.
 - `[project.optional-dependencies].dev`: `pytest`, `httpx`, `ruff`, `mypy`.
 - `[tool.pytest.ini_options]`: sets `pythonpath = ["."]` so `import app...` resolves cleanly without editable hacks.
 - `[tool.mypy]`: `strict = true`, `plugins = ["pydantic.mypy"]`, `packages = ["app"]`.
-- `[tool.ruff.lint]`: enforces `E`, `F`, `I`, `B`, `UP`, `N`.
+- `[tool.ruff]`: `src = ["."]`, `line-length = 100`, enforces `E`, `F`, `I`, `B`, `UP`, `N`.
 
 ## Design Rationale & Limitations
 - Uses `uv.lock` (generated via `uv lock`) to pin resolved transitive versions reproducibly without cluttering `pyproject.toml`.
-- ML/vector dependencies (`chromadb`, `sentence-transformers`) and `alembic` are intentionally deferred to Phases 01 and 05 per phase boundaries.
+- `alembic`, `networkx`, and `rank-bm25` remain deferred to Phases 02–05 per phase boundaries.
 
 ## Interview Questions & Answers
 1. **Why pin `requires-python = ">=3.12,<3.13"` when the host machine also has Python 3.13?**
