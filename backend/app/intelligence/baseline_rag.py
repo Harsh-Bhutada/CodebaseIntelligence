@@ -19,6 +19,7 @@ from app.contracts.protocols import (
     Embedder,
     LLMProvider,
     RepositoryStore,
+    Retriever,
     SnapshotStore,
     VectorIndex,
 )
@@ -77,16 +78,21 @@ class BaselineRAGOrchestrator:
         *,
         repositories: RepositoryStore,
         snapshots: SnapshotStore,
-        embedder: Embedder,
-        vector_index: VectorIndex,
+        embedder: Embedder | None = None,
+        vector_index: VectorIndex | None = None,
         llm_provider: LLMProvider,
         top_k: int = 8,
         max_context_chars: int = 12_000,
+        retriever: Retriever | None = None,
     ) -> None:
         if top_k < 1:
             raise InvalidInputError("top_k must be >= 1.")
         if max_context_chars < 200:
             raise InvalidInputError("max_context_chars must be >= 200.")
+        if retriever is None and (embedder is None or vector_index is None):
+            raise InvalidInputError(
+                "Either retriever or both embedder and vector_index must be provided."
+            )
 
         self._repositories = repositories
         self._snapshots = snapshots
@@ -95,6 +101,7 @@ class BaselineRAGOrchestrator:
         self._llm_provider = llm_provider
         self._top_k = top_k
         self._max_context_chars = max_context_chars
+        self._retriever = retriever
 
     def answer(
         self,
@@ -125,11 +132,14 @@ class BaselineRAGOrchestrator:
                 details={"repo_id": repo.id},
             )
 
-        vectors = self._embedder.embed([clean_question])
-        if not vectors or not vectors[0]:
-            raise ProviderUnavailableError("Embedder returned an empty query vector.")
-
-        hits = self._vector_index.search(snapshot_id, vectors[0], self._top_k)
+        if self._retriever is not None:
+            hits = self._retriever.search(snapshot_id, clean_question, self._top_k)
+        else:
+            assert self._embedder is not None and self._vector_index is not None
+            vectors = self._embedder.embed([clean_question])
+            if not vectors or not vectors[0]:
+                raise ProviderUnavailableError("Embedder returned an empty query vector.")
+            hits = self._vector_index.search(snapshot_id, vectors[0], self._top_k)
         if not hits:
             return Answer(
                 text="Insufficient evidence in the indexed snapshot to answer this question.",

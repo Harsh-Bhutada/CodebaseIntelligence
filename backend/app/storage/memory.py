@@ -1,4 +1,4 @@
-"""Temporary in-memory metadata store for Phase 01 (replaced by PostgreSQL in Phase 05)."""
+"""Temporary in-memory metadata stores for Phases 01-04 (PostgreSQL in Phase 05)."""
 
 from __future__ import annotations
 
@@ -6,17 +6,23 @@ from collections.abc import Sequence
 
 from app.contracts.models import (
     Chunk,
+    EdgeKind,
     EntityId,
+    GraphResult,
+    ImportRef,
     Repository,
     Snapshot,
     SnapshotStatus,
     SourceFile,
+    Symbol,
 )
-from app.core.errors import NotFoundError
+from app.contracts.protocols import FileStore
+from app.core.errors import InvalidInputError, NotFoundError
+from app.graph.query import NetworkXGraphQuery
 
 
 class InMemoryRepositoryStore:
-    """In-memory RepositoryStore adapter (temporary for Phase 01)."""
+    """In-memory RepositoryStore adapter (temporary for Phases 01-04)."""
 
     def __init__(self) -> None:
         self._items: dict[EntityId, Repository] = {}
@@ -47,7 +53,7 @@ class InMemoryRepositoryStore:
 
 
 class InMemorySnapshotStore:
-    """In-memory SnapshotStore adapter (temporary for Phase 01)."""
+    """In-memory SnapshotStore adapter (temporary for Phases 01-04)."""
 
     def __init__(self) -> None:
         self._items: dict[EntityId, Snapshot] = {}
@@ -78,7 +84,7 @@ class InMemorySnapshotStore:
 
 
 class InMemoryFileStore:
-    """In-memory FileStore adapter (temporary for Phase 01)."""
+    """In-memory FileStore adapter (temporary for Phases 01-04)."""
 
     def __init__(self) -> None:
         self._items: dict[tuple[EntityId, EntityId], SourceFile] = {}
@@ -106,8 +112,149 @@ class InMemoryFileStore:
         return matching[offset : offset + limit], len(matching)
 
 
+class InMemorySymbolStore:
+    """In-memory SymbolStore adapter enforcing snapshot isolation via FileStore."""
+
+    def __init__(self, file_store: FileStore | None = None) -> None:
+        self._file_store = file_store
+        self._symbols: dict[EntityId, Symbol] = {}
+        self._imports_by_file: dict[EntityId, list[ImportRef]] = {}
+
+    def save_many(self, symbols: Sequence[Symbol], imports: Sequence[ImportRef]) -> None:
+        for sym in symbols:
+            self._symbols[sym.id] = sym
+        for imp in imports:
+            bucket = self._imports_by_file.setdefault(imp.file_id, [])
+            if imp not in bucket:
+                bucket.append(imp)
+                bucket.sort(key=lambda item: (item.line, item.module, item.imported_name or ""))
+
+    def get(self, snapshot_id: EntityId, symbol_id: EntityId) -> Symbol | None:
+        sym = self._symbols.get(symbol_id)
+        if sym is None:
+            return None
+        if self._file_store is not None and self._file_store.get(snapshot_id, sym.file_id) is None:
+            return None
+        return sym
+
+    def list_by_snapshot(
+        self,
+        snapshot_id: EntityId,
+        file_id: EntityId | None,
+        limit: int,
+        offset: int,
+    ) -> tuple[list[Symbol], int]:
+        if file_id is not None and self._file_store is not None:
+            if self._file_store.get(snapshot_id, file_id) is None:
+                return [], 0
+
+        matching: list[Symbol] = []
+        for sym in self._symbols.values():
+            if file_id is not None and sym.file_id != file_id:
+                continue
+            if (
+                self._file_store is not None
+                and self._file_store.get(snapshot_id, sym.file_id) is None
+            ):
+                continue
+            matching.append(sym)
+
+        matching.sort(
+            key=lambda s: (s.file_id, s.start_line, s.end_line, s.qualified_name, s.id)
+        )
+        return matching[offset : offset + limit], len(matching)
+
+    def list_imports_by_file(self, file_id: EntityId) -> list[ImportRef]:
+        return list(self._imports_by_file.get(file_id, []))
+
+
+class InMemoryGraphStore:
+    """In-memory GraphStore + GraphQuery adapter backed by NetworkXGraphQuery."""
+
+    def __init__(self) -> None:
+        self._graphs: dict[EntityId, GraphResult] = {}
+        self._query = NetworkXGraphQuery()
+
+    def save_graph(self, snapshot_id: EntityId, graph: GraphResult) -> None:
+        for node in graph.nodes:
+            if node.snapshot_id != snapshot_id:
+                raise InvalidInputError(
+                    "GraphNode snapshot_id does not match target snapshot_id.",
+                    details={"expected": snapshot_id, "actual": node.snapshot_id},
+                )
+        for edge in graph.edges:
+            if edge.snapshot_id != snapshot_id:
+                raise InvalidInputError(
+                    "Edge snapshot_id does not match target snapshot_id.",
+                    details={"expected": snapshot_id, "actual": edge.snapshot_id},
+                )
+        for ref in graph.unresolved:
+            if ref.snapshot_id != snapshot_id:
+                raise InvalidInputError(
+                    "UnresolvedReference snapshot_id does not match target snapshot_id.",
+                    details={"expected": snapshot_id, "actual": ref.snapshot_id},
+                )
+
+        # Store defensive copy using frozen contract models.
+        snapshot_copy = GraphResult(
+            nodes=list(graph.nodes),
+            edges=list(graph.edges),
+            unresolved=list(graph.unresolved),
+        )
+        self._graphs[snapshot_id] = snapshot_copy
+        self._query.register_graph(snapshot_id, snapshot_copy)
+
+    def load_graph(
+        self,
+        snapshot_id: EntityId,
+        node_id: EntityId | None = None,
+        depth: int = 1,
+        kind: EdgeKind | None = None,
+        limit: int = 200,
+    ) -> GraphResult:
+        return self._query.get_graph(
+            snapshot_id,
+            node_id=node_id,
+            depth=depth,
+            kind=kind,
+            limit=limit,
+        )
+
+    def get_graph(
+        self,
+        snapshot_id: EntityId,
+        node_id: EntityId | None = None,
+        depth: int = 1,
+        kind: EdgeKind | None = None,
+        limit: int = 200,
+    ) -> GraphResult:
+        return self._query.get_graph(
+            snapshot_id,
+            node_id=node_id,
+            depth=depth,
+            kind=kind,
+            limit=limit,
+        )
+
+    def get_neighbors(
+        self,
+        snapshot_id: EntityId,
+        node_id: EntityId,
+        depth: int = 1,
+        kind: EdgeKind | None = None,
+        limit: int = 50,
+    ) -> GraphResult:
+        return self._query.get_neighbors(
+            snapshot_id,
+            node_id,
+            depth=depth,
+            kind=kind,
+            limit=limit,
+        )
+
+
 class InMemoryChunkStore:
-    """In-memory ChunkStore adapter (temporary for Phase 01)."""
+    """In-memory ChunkStore adapter (temporary for Phases 01-04)."""
 
     def __init__(self) -> None:
         self._items: dict[tuple[EntityId, EntityId], Chunk] = {}
@@ -136,10 +283,12 @@ class InMemoryChunkStore:
 
 
 class InMemoryStorageBundle:
-    """Convenience container grouping temporary Phase 01 in-memory stores."""
+    """Convenience container grouping temporary Phases 01-04 in-memory stores."""
 
     def __init__(self) -> None:
         self.repositories = InMemoryRepositoryStore()
         self.snapshots = InMemorySnapshotStore()
         self.files = InMemoryFileStore()
+        self.symbols = InMemorySymbolStore(self.files)
+        self.graphs = InMemoryGraphStore()
         self.chunks = InMemoryChunkStore()

@@ -1,15 +1,12 @@
 # `backend/app/intelligence/baseline_rag.py`
 
 ## Purpose
-Implements the frozen `Orchestrator` protocol for Phase 01 baseline RAG: verifies snapshot readiness and repository consent, retrieves bounded chunks, frames repository text as untrusted data, validates returned citations, and abstains when evidence is missing or invalid.
+Implements the frozen `Orchestrator` protocol (`BaselineRAGOrchestrator`) with snapshot readiness verification, repository consent gating, untrusted-data framing, citation verification, and abstention.
 
-## Crucial Code Highlight
-`_validate_and_build_answer` verifies every LLM citation against `included_chunks` (`chunk_id` membership + `chunk.start_line <= start_line <= end_line <= chunk.end_line`), drops fabricated citations with warnings, and forces `insufficient_evidence=True` if no valid citations remain.
+## Phase 04 Update
+- Added optional `retriever: Retriever | None = None` to `__init__` (preserving full keyword-argument compatibility with Phase 01 callers).
+- When `retriever` is supplied, `answer()` invokes `self._retriever.search(snapshot_id, clean_question, self._top_k)` directly without catching/falling back to vector-only retrieval on failure.
+- When `retriever` is `None`, preserves the original `embedder` + `vector_index.search` path.
 
-## Security & Testing
-- Enforces `SnapshotStatus.READY` (`SnapshotNotReadyError`) and `repo.allow_external_llm` (`ProviderUnavailableError`).
-- Tested in `backend/tests/unit/test_baseline_rag.py`.
-
-## Interview Questions & Answers
-1. **How does the orchestrator prevent prompt injection inside analyzed repositories?**
-   Snippets are wrapped in `<snippet>` data blocks and paired with a system instruction stating that repository code and comments are untrusted data, while all returned citations are validated server-side against retrieved chunk IDs and line bounds.
+## Testing
+- Tested for both paths and error propagation in `backend/tests/unit/test_memory_stores_and_rag_paths.py` and `backend/tests/unit/test_baseline_rag.py`.
