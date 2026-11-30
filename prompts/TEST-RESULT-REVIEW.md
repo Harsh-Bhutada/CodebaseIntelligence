@@ -1,0 +1,4 @@
+# Review actual test results
+Read the current phase prompt, changed source/test files and the terminal output I provide. Identify which commands ran, pass/fail/skip counts, errors and missing evidence. Explain root causes and provide minimal corrected complete files or scoped edits. Do not weaken assertions to hide defects. Provide exact rerun commands in test headers. Once I share successful rerun and manual check results, update phase report and manifest (delta for parallel task). If output is incomplete, ask for missing logs; mark unverified rather than guessing. Stop before next phase.
+
+Confirm the applied baseline and current manifest before updating status. For ordinary chat provide exact manifest/report replacements or section-level changes; for authorized IDE work edit directly. Parallel tasks provide deltas only. Update Context Required for Next Phase after fixes and record any pending integration or missing evidence.

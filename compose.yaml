@@ -1,0 +1,25 @@
+# Optional PostgreSQL 16 service for local development (used starting in Phase 05).
+# Phase 00 does NOT require Docker or a running PostgreSQL instance.
+# Copy backend/.env.example to backend/.env before running `docker compose --env-file backend/.env up -d`.
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: codeintel-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-codeintel}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-codeintel_dev_only}
+      POSTGRES_DB: ${POSTGRES_DB:-codeintel}
+    ports:
+      - "127.0.0.1:${POSTGRES_PORT:-5432}:5432"
+    volumes:
+      - codeintel_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-codeintel} -d ${POSTGRES_DB:-codeintel}"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+volumes:
+  codeintel_pgdata:
