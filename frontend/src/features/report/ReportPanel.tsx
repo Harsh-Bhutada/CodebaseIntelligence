@@ -12,6 +12,7 @@ export interface ReportPanelProps {
   snapshotId: EntityId | null;
   repoName: string | null;
   allowExternalLlm: boolean;
+  onReportSynced?: (snapshotId: EntityId, report: ReportResponseDTO | null) => void;
 }
 
 function toneForReportStatus(status: ReportResponseDTO["status"]): BadgeTone {
@@ -41,6 +42,7 @@ export function ReportPanel({
   snapshotId,
   repoName,
   allowExternalLlm,
+  onReportSynced,
 }: ReportPanelProps) {
   const [report, setReport] = useState<ReportResponseDTO | null>(null);
   const [loading, setLoading] = useState(false);
@@ -59,6 +61,7 @@ export function ReportPanel({
         if (!signal?.aborted) {
           setReport(dto);
           setLoading(false);
+          onReportSynced?.(targetSnapshotId, dto);
         }
       } catch (err) {
         if (signal?.aborted) {
@@ -71,6 +74,7 @@ export function ReportPanel({
           setReport(null);
           setNotGeneratedYet(true);
           setLoading(false);
+          onReportSynced?.(targetSnapshotId, null);
           return;
         }
         const message =
@@ -81,7 +85,7 @@ export function ReportPanel({
         setLoading(false);
       }
     },
-    [client],
+    [client, onReportSynced],
   );
 
   const reportPoller = useJobPoller({

@@ -113,8 +113,16 @@ export function App({ initialApiMode }: AppProps) {
   const [submitServerError, setSubmitServerError] = useState<string | null>(null);
   const [mutatingRepo, setMutatingRepo] = useState(false);
 
-  const pendingSelectRepoIdRef = useRef<EntityId | null>(null);
-  const refreshTriggerRef = useRef<() => void>(() => {});
+  const selectedRepoIdRef = useRef<EntityId | null>(null);
+  selectedRepoIdRef.current = selectedRepoId;
+  const activeSnapshotIdRef = useRef<EntityId | null>(null);
+  activeSnapshotIdRef.current = repoDetail?.active_snapshot_id ?? null;
+
+  const pendingJobActionRef = useRef<{
+    kind: "ingest" | "reindex" | "delete";
+    repoId: EntityId;
+  } | null>(null);
+  const manualRefreshAbortRef = useRef<AbortController | null>(null);
 
   const loadHealth = useCallback(
     async (signal?: AbortSignal) => {
@@ -195,7 +203,7 @@ export function App({ initialApiMode }: AppProps) {
 
       try {
         const detail = await client.getRepository(repoId, signal);
-        if (signal?.aborted) {
+        if (signal?.aborted || selectedRepoIdRef.current !== repoId) {
           return;
         }
         setRepoDetail(detail);
@@ -218,7 +226,7 @@ export function App({ initialApiMode }: AppProps) {
           }),
         ]);
 
-        if (signal?.aborted) {
+        if (signal?.aborted || selectedRepoIdRef.current !== repoId) {
           return;
         }
 
@@ -231,7 +239,7 @@ export function App({ initialApiMode }: AppProps) {
           error: null,
         });
       } catch (err) {
-        if (signal?.aborted) {
+        if (signal?.aborted || selectedRepoIdRef.current !== repoId) {
           return;
         }
         if (err instanceof DOMException && err.name === "AbortError") {
@@ -249,15 +257,39 @@ export function App({ initialApiMode }: AppProps) {
 
   const handleTerminalJob = useCallback(
     (job: JobStatusDTO) => {
+      const pending = pendingJobActionRef.current;
+      pendingJobActionRef.current = null;
       if (job.status !== "succeeded") {
         return;
       }
-      const nextRepoId = pendingSelectRepoIdRef.current ?? job.repo_id;
-      pendingSelectRepoIdRef.current = null;
-      void loadRepositories(nextRepoId);
-      refreshTriggerRef.current();
+
+      const currentSelected = selectedRepoIdRef.current;
+      if (job.kind === "delete") {
+        const deletedRepoId = pending?.repoId ?? null;
+        if (deletedRepoId !== null && currentSelected === deletedRepoId) {
+          manualRefreshAbortRef.current?.abort();
+          setSelectedSource(null);
+          void loadRepositories(null);
+        } else {
+          void loadRepositories(currentSelected);
+        }
+        return;
+      }
+
+      const targetRepoId = job.repo_id ?? pending?.repoId ?? null;
+      const shouldFocusTarget =
+        currentSelected === null || currentSelected === targetRepoId;
+      void loadRepositories(shouldFocusTarget ? targetRepoId : currentSelected);
+
+      if (targetRepoId && currentSelected === targetRepoId) {
+        manualRefreshAbortRef.current?.abort();
+        const controller = new AbortController();
+        manualRefreshAbortRef.current = controller;
+        setSelectedSource(null);
+        void loadSelectedRepoAndSnapshot(targetRepoId, controller.signal);
+      }
     },
-    [loadRepositories],
+    [loadRepositories, loadSelectedRepoAndSnapshot],
   );
 
   const jobPoller = useJobPoller({
@@ -267,6 +299,8 @@ export function App({ initialApiMode }: AppProps) {
 
   // Reset incompatible state and fetch fresh health + repo list on mode change.
   useEffect(() => {
+    manualRefreshAbortRef.current?.abort();
+    manualRefreshAbortRef.current = null;
     const controller = new AbortController();
     setHealth(null);
     setHealthError(null);
@@ -288,10 +322,9 @@ export function App({ initialApiMode }: AppProps) {
 
   // Reload active repository detail & snapshot artifacts whenever selectedRepoId changes.
   useEffect(() => {
+    manualRefreshAbortRef.current?.abort();
+    manualRefreshAbortRef.current = null;
     const controller = new AbortController();
-    refreshTriggerRef.current = () => {
-      void loadSelectedRepoAndSnapshot(selectedRepoId);
-    };
     void loadSelectedRepoAndSnapshot(selectedRepoId, controller.signal);
 
     return () => {
@@ -303,8 +336,9 @@ export function App({ initialApiMode }: AppProps) {
     if (nextMode === apiMode) {
       return;
     }
+    manualRefreshAbortRef.current?.abort();
     jobPoller.reset();
-    pendingSelectRepoIdRef.current = null;
+    pendingJobActionRef.current = null;
     setApiMode(nextMode);
   };
 
@@ -313,7 +347,7 @@ export function App({ initialApiMode }: AppProps) {
     setSubmitServerError(null);
     try {
       const accepted = await client.createRepository(payload);
-      pendingSelectRepoIdRef.current = accepted.repo_id;
+      pendingJobActionRef.current = { kind: "ingest", repoId: accepted.repo_id };
       setSubmitModalOpen(false);
       jobPoller.startPolling(accepted.job_id);
       await loadRepositories(accepted.repo_id);
@@ -336,7 +370,7 @@ export function App({ initialApiMode }: AppProps) {
     setRepoLoadError(null);
     try {
       const accepted = await client.reindexRepository(selectedRepoId);
-      pendingSelectRepoIdRef.current = accepted.repo_id;
+      pendingJobActionRef.current = { kind: "reindex", repoId: accepted.repo_id };
       jobPoller.startPolling(accepted.job_id);
     } catch (err) {
       const message =
@@ -353,11 +387,12 @@ export function App({ initialApiMode }: AppProps) {
     if (!selectedRepoId || mutatingRepo) {
       return;
     }
+    const targetRepoId = selectedRepoId;
     setMutatingRepo(true);
     setRepoLoadError(null);
     try {
-      const accepted = await client.deleteRepository(selectedRepoId);
-      pendingSelectRepoIdRef.current = null;
+      const accepted = await client.deleteRepository(targetRepoId);
+      pendingJobActionRef.current = { kind: "delete", repoId: targetRepoId };
       jobPoller.startPolling(accepted.job_id);
     } catch (err) {
       const message =
@@ -369,6 +404,16 @@ export function App({ initialApiMode }: AppProps) {
       setMutatingRepo(false);
     }
   };
+
+  const handleReportSynced = useCallback(
+    (reportSnapshotId: EntityId, report: ReportResponseDTO | null) => {
+      if (activeSnapshotIdRef.current !== reportSnapshotId) {
+        return;
+      }
+      setArtifacts((prev) => ({ ...prev, report }));
+    },
+    [],
+  );
 
   const navigateToSource = useCallback((target: SourceNavigationTarget) => {
     setSelectedSource(target);
@@ -579,6 +624,7 @@ export function App({ initialApiMode }: AppProps) {
               snapshotId={activeSnapshotId}
               repoName={repoDetail?.name ?? null}
               allowExternalLlm={repoDetail?.allow_external_llm ?? false}
+              onReportSynced={handleReportSynced}
             />
           )}
         </main>
