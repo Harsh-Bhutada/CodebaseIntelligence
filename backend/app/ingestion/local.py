@@ -2,73 +2,37 @@
 
 from __future__ import annotations
 
-import hashlib
 import os
 from collections.abc import Iterable, Sequence
-from fnmatch import fnmatch
 from pathlib import Path
 
 from app.contracts.models import FileCandidate, RepoInput, RepoSourceKind
 from app.core.errors import BudgetExceededError, InvalidInputError
-
-DEFAULT_ALLOWED_EXTENSIONS: tuple[str, ...] = (".py",)
-
-EXCLUDED_DIRS: frozenset[str] = frozenset(
-    {
-        ".git",
-        ".hg",
-        ".svn",
-        ".venv",
-        "venv",
-        "env",
-        "node_modules",
-        "__pycache__",
-        ".pytest_cache",
-        ".mypy_cache",
-        ".ruff_cache",
-        ".tox",
-        "dist",
-        "build",
-        "chroma",
-        "postgres_data",
-    }
+from app.ingestion.common import (
+    DEFAULT_ALLOWED_EXTENSIONS,
+    EXCLUDED_DIRS,
+    EXCLUDED_SECRET_PATTERNS,
+    build_file_candidate,
+    decode_utf8_normalized,
+    is_allowed_extension,
+    normalize_allowed_extensions,
+    validate_ingestion_caps,
+)
+from app.ingestion.common import (
+    is_secret_filename as _is_secret_filename,
+)
+from app.ingestion.common import (
+    language_for_path as _language_for_path,
 )
 
-EXCLUDED_SECRET_PATTERNS: tuple[str, ...] = (
-    ".env",
-    ".env.*",
-    "*.pem",
-    "*.key",
-    "*.crt",
-    "*.p12",
-    "*.pfx",
-    "*.secret",
-    "id_rsa*",
-    "id_ed25519*",
-    ".npmrc",
-    ".pypirc",
-    "secrets.*",
-)
-
-_LANGUAGE_BY_EXT: dict[str, str] = {
-    ".py": "python",
-    ".pyi": "python",
-    ".md": "markdown",
-    ".txt": "text",
-    ".toml": "toml",
-    ".yaml": "yaml",
-    ".yml": "yaml",
-    ".json": "json",
-}
-
-
-def _is_secret_filename(filename: str) -> bool:
-    lowered = filename.lower()
-    return any(fnmatch(lowered, pattern) for pattern in EXCLUDED_SECRET_PATTERNS)
-
-
-def _language_for_path(path: Path) -> str:
-    return _LANGUAGE_BY_EXT.get(path.suffix.lower(), "text")
+__all__ = [
+    "DEFAULT_ALLOWED_EXTENSIONS",
+    "EXCLUDED_DIRS",
+    "EXCLUDED_SECRET_PATTERNS",
+    "LocalRepositoryReader",
+    "_is_secret_filename",
+    "_language_for_path",
+]
 
 
 class LocalRepositoryReader:
@@ -83,8 +47,11 @@ class LocalRepositoryReader:
         max_file_bytes: int = 524_288,
         max_total_bytes: int = 52_428_800,
     ) -> None:
-        if max_files < 1 or max_file_bytes < 1 or max_total_bytes < 1:
-            raise InvalidInputError("Ingestion caps must all be positive integers.")
+        validate_ingestion_caps(
+            max_files=max_files,
+            max_file_bytes=max_file_bytes,
+            max_total_bytes=max_total_bytes,
+        )
 
         resolved_roots: list[Path] = []
         for raw_root in allowed_roots:
@@ -100,10 +67,7 @@ class LocalRepositoryReader:
             resolved_roots.append(root_path.resolve(strict=True))
 
         self._allowed_roots = tuple(resolved_roots)
-        self._allowed_extensions = tuple(
-            ext.lower() if ext.startswith(".") else f".{ext.lower()}"
-            for ext in allowed_extensions
-        )
+        self._allowed_extensions = normalize_allowed_extensions(allowed_extensions)
         self._max_files = max_files
         self._max_file_bytes = max_file_bytes
         self._max_total_bytes = max_total_bytes
@@ -190,10 +154,7 @@ class LocalRepositoryReader:
                     continue
                 if _is_secret_filename(fname):
                     continue
-                if (
-                    self._allowed_extensions
-                    and file_path.suffix.lower() not in self._allowed_extensions
-                ):
+                if not is_allowed_extension(file_path, self._allowed_extensions):
                     continue
 
                 raw_bytes = file_path.read_bytes()
@@ -225,27 +186,12 @@ class LocalRepositoryReader:
                         details={"max_total_bytes": self._max_total_bytes},
                     )
 
-                try:
-                    decoded = raw_bytes.decode("utf-8")
-                except UnicodeDecodeError:
+                normalized = decode_utf8_normalized(raw_bytes)
+                if normalized is None:
                     # Skip non-UTF-8 files cleanly rather than silently corrupting characters.
                     continue
 
-                normalized = decoded.replace("\r\n", "\n").replace("\r", "\n")
-                content_hash = (
-                    f"sha256:{hashlib.sha256(normalized.encode('utf-8')).hexdigest()}"
-                )
-                line_count = 0 if normalized == "" else len(normalized.splitlines())
                 rel_posix = file_path.relative_to(repo_root).as_posix()
-
-                candidates.append(
-                    FileCandidate(
-                        path=rel_posix,
-                        content=normalized,
-                        content_hash=content_hash,
-                        language=_language_for_path(file_path),
-                        line_count=line_count,
-                    )
-                )
+                candidates.append(build_file_candidate(rel_posix, normalized))
 
         return candidates

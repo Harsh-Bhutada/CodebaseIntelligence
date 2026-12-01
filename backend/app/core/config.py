@@ -46,6 +46,9 @@ class Settings(BaseSettings):
 
     # Persistence & vector store
     database_url: SecretStr = Field(default=SecretStr(""))
+    test_database_url: SecretStr = Field(default=SecretStr(""))
+    db_pool_size: int = Field(default=5, ge=1, le=50)
+    db_max_overflow: int = Field(default=2, ge=0, le=50)
     chroma_persist_dir: str = "./data/chroma"
     chroma_collection_prefix: str = "codeintel"
 
@@ -72,6 +75,26 @@ class Settings(BaseSettings):
     max_chat_history_messages: int = Field(default=20, ge=0, le=100)
     max_chat_message_chars: int = Field(default=4000, ge=100, le=32_000)
 
+    # Background jobs & GitHub archive ingestion (Phase 05+)
+    max_concurrent_jobs: int = Field(default=1, ge=1, le=8)
+    max_queued_jobs: int = Field(default=10, ge=1, le=100)
+    github_request_timeout_seconds: int = Field(default=60, ge=1, le=300)
+    github_max_archive_bytes: int = Field(default=52_428_800, ge=1)
+
+    # Advanced AI intelligence, summarization, and tool budgets (Phase 06+)
+    llm_max_retries: int = Field(default=2, ge=0, le=5)
+    llm_max_retry_delay_seconds: int = Field(default=10, ge=1, le=60)
+    llm_max_output_tokens: int = Field(default=2048, ge=256, le=8192)
+    max_tool_calls_per_turn: int = Field(default=12, ge=1, le=50)
+    max_consecutive_invalid_tool_calls: int = Field(default=3, ge=1, le=10)
+    max_tool_response_chars: int = Field(default=4000, ge=500, le=20_000)
+    max_qa_context_chars: int = Field(default=16_000, ge=1000, le=100_000)
+    max_qa_turn_tokens: int = Field(default=24_000, ge=500, le=200_000)
+    max_summary_batch_chars: int = Field(default=10_000, ge=1000, le=60_000)
+    max_summary_llm_calls: int = Field(default=50, ge=1, le=500)
+    max_summary_total_tokens: int = Field(default=200_000, ge=1000, le=2_000_000)
+    summary_prompt_version: str = Field(default="p06-v1", min_length=1, max_length=64)
+
     @field_validator("cors_origins", "allowed_local_roots", mode="before")
     @classmethod
     def _parse_csv_list(cls, value: object) -> list[str]:
@@ -89,6 +112,7 @@ class Settings(BaseSettings):
         candidates = (
             self.groq_api_key.get_secret_value(),
             self.database_url.get_secret_value(),
+            self.test_database_url.get_secret_value(),
         )
         for candidate in candidates:
             if candidate:
@@ -108,6 +132,15 @@ class Settings(BaseSettings):
             "groq_model": self.groq_model,
             "allow_external_llm": self.allow_external_llm,
             "database_configured": bool(self.database_url.get_secret_value().strip()),
+            "test_database_configured": bool(self.test_database_url.get_secret_value().strip()),
+            "max_concurrent_jobs": self.max_concurrent_jobs,
+            "max_queued_jobs": self.max_queued_jobs,
+            "llm_max_retries": self.llm_max_retries,
+            "llm_max_output_tokens": self.llm_max_output_tokens,
+            "max_tool_rounds": self.max_tool_rounds,
+            "max_tool_calls_per_turn": self.max_tool_calls_per_turn,
+            "max_summary_llm_calls": self.max_summary_llm_calls,
+            "summary_prompt_version": self.summary_prompt_version,
             "groq_api_key_configured": bool(self.groq_api_key.get_secret_value().strip()),
         }
 

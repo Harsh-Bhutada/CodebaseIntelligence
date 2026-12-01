@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import hashlib
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
@@ -240,16 +240,22 @@ class IntegratedAnalysisEngine:
         repo_id: EntityId,
         candidates: Sequence[FileCandidate],
         created_at: datetime,
+        *,
+        revision: str | None = None,
     ) -> Snapshot:
-        revision_digest = hashlib.sha256(
-            "|".join(f"{c.path}:{c.content_hash}" for c in candidates).encode("utf-8")
-        ).hexdigest()[:16]
+        if revision is None:
+            revision_digest = hashlib.sha256(
+                "|".join(f"{c.path}:{c.content_hash}" for c in candidates).encode("utf-8")
+            ).hexdigest()[:16]
+            resolved_revision = f"local-{revision_digest}"
+        else:
+            resolved_revision = revision
         normalize = bool(getattr(self._embedder, "normalize", True))
         return self._snapshots.create(
             Snapshot(
                 id=new_entity_id(),
                 repo_id=repo_id,
-                revision=f"local-{revision_digest}",
+                revision=resolved_revision,
                 status=SnapshotStatus.STAGING,
                 parser_version=PARSER_VERSION_INTEGRATED,
                 embedding_model=self._embedder.model_name,
@@ -260,13 +266,31 @@ class IntegratedAnalysisEngine:
             )
         )
 
+    def analyze_candidates_for_snapshot(
+        self,
+        repo: Repository,
+        snapshot: Snapshot,
+        candidates: Sequence[FileCandidate],
+        *,
+        on_stage: Callable[[str, float], None] | None = None,
+    ) -> AnalysisResult:
+        """Run AST, chunking, graph, persistence, indexing, and activation on a STAGING snapshot."""
+        return self._run_snapshot_pipeline(repo, snapshot, candidates, on_stage=on_stage)
+
     def _run_snapshot_pipeline(
         self,
         repo: Repository,
         snapshot: Snapshot,
         candidates: Sequence[FileCandidate],
+        *,
+        on_stage: Callable[[str, float], None] | None = None,
     ) -> AnalysisResult:
+        def _notify(stage_name: str, progress: float) -> None:
+            if on_stage is not None:
+                on_stage(stage_name, progress)
+
         stage = "parsing"
+        _notify(stage, 0.30)
         embedding_meta = EmbeddingConfigMetadata(
             model=snapshot.embedding_model,
             revision=snapshot.embedding_model_revision,
@@ -299,14 +323,17 @@ class IntegratedAnalysisEngine:
                 all_diagnostics.extend(pr.diagnostics)
 
             stage = "chunking"
+            _notify(stage, 0.45)
             all_chunks: list[Chunk] = []
             for sf, pr in zip(source_files, parse_results, strict=True):
                 all_chunks.extend(self._chunker.chunk(sf, pr))
 
             stage = "graphing"
+            _notify(stage, 0.55)
             graph_result = self._graph_builder.build(snapshot.id, source_files, parse_results)
 
             stage = "persisting"
+            _notify(stage, 0.65)
             self._files.save_many(source_files)
             self._symbols.save_many(all_symbols, all_imports)
             self._chunks.save_many(all_chunks)
@@ -316,17 +343,21 @@ class IntegratedAnalysisEngine:
                 register_fn(snapshot.id, graph_result)
 
             stage = "keyword_indexing"
+            _notify(stage, 0.72)
             if all_chunks:
                 self._keyword_index.index_chunks(snapshot.id, all_chunks)
 
             stage = "embedding"
+            _notify(stage, 0.80)
             vectors = self._embedder.embed([c.text for c in all_chunks]) if all_chunks else []
 
             stage = "vector_indexing"
+            _notify(stage, 0.90)
             if all_chunks:
                 self._vector_index.upsert(all_chunks, vectors, embedding_meta)
 
             stage = "finalizing"
+            _notify(stage, 0.95)
             ready_snapshot = self._snapshots.update_status(snapshot.id, SnapshotStatus.READY)
             updated_repo = self._repositories.set_active_snapshot(repo.id, ready_snapshot.id)
 

@@ -12,3 +12,4 @@ Unit tests verifying frozen domain contract serialization, boundary validation, 
 - `test_repo_input_accepts_public_https_github_url`
 - `test_api_dto_bounds_and_serialization`
 - `test_all_frozen_protocols_are_runtime_checkable`
+- `test_detached_deletion_job_contract_allows_nullable_repo_id`

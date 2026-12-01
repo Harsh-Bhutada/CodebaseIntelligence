@@ -38,7 +38,9 @@ from app.api.schemas import (
     ChatRequest,
     ChatResponse,
     CreateRepositoryRequest,
+    JobStatusResponse,
     PaginatedResponse,
+    RepositoryJobAcceptedResponse,
     RepositorySummaryResponse,
     SearchRequest,
 )
@@ -60,6 +62,7 @@ from app.contracts import (
     GraphStore,
     ImportRef,
     Job,
+    JobKind,
     JobStage,
     JobStatus,
     JobStore,
@@ -456,3 +459,30 @@ def test_all_frozen_protocols_are_runtime_checkable() -> None:
     for proto in protocols:
         assert isinstance(fake, proto), f"Fake failed protocol check for {proto.__name__}"
     assert SNAPSHOT_ID == build_sample_snapshot().id
+
+
+def test_detached_deletion_job_contract_allows_nullable_repo_id() -> None:
+    sample = build_sample_job()
+    detached = Job(
+        id=sample.id,
+        repo_id=None,
+        snapshot_id=None,
+        kind=JobKind.DELETE,
+        status=JobStatus.SUCCEEDED,
+        stage=JobStage.DELETING,
+        progress=1.0,
+        created_at=sample.created_at,
+        updated_at=sample.updated_at,
+    )
+    dto = JobStatusResponse.model_validate(detached.model_dump(mode="json"))
+    assert dto.repo_id is None
+    assert dto.snapshot_id is None
+    assert dto.kind == JobKind.DELETE
+    assert dto.status == JobStatus.SUCCEEDED
+
+    with pytest.raises(ValidationError):
+        RepositoryJobAcceptedResponse(
+            repo_id=None,  # type: ignore[arg-type]
+            snapshot_id=None,
+            job_id=sample.id,
+        )

@@ -240,7 +240,7 @@ class Job(FrozenContractModel):
     """Background analysis, reindex, deletion, or report job state."""
 
     id: EntityId
-    repo_id: EntityId
+    repo_id: EntityId | None = None
     snapshot_id: EntityId | None = None
     kind: JobKind
     status: JobStatus

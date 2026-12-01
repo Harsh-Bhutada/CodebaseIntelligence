@@ -5,7 +5,7 @@ Authoritative planning pack and Phase 00 foundation scaffold. Do not paste secre
 - **Git**: Initialized locally in `CodebaseIntelligence/` (`git rev-parse --show-toplevel`).
 - **Python**: `3.12` (`>=3.12,<3.13`), managed via `uv` inside `backend/.venv` (leaves any system Python 3.13 untouched).
 - **Node.js & npm**: Node LTS (`v25.9.0` / `npm 11.1.0` verified) for `frontend/`.
-- **PostgreSQL 16**: Not required for Phase 00. Optional `compose.yaml` is provided for Phase 05+ local database runs.
+- **PostgreSQL 16**: Native PostgreSQL 16 (`127.0.0.1:5432`) with separate least-privilege `codeintel_app` (`codeintel_dev`) and `codeintel_test_app` (`codeintel_test`) roles/databases for Phase 05+. Optional `compose.yaml` is retained only as an alternative container configuration (Docker and WSL 2 are not required).
 
 ### Backend setup (`backend/`)
 ```powershell
@@ -13,9 +13,12 @@ cd backend
 uv python install 3.12
 uv venv --python 3.12 .venv
 uv sync --extra dev
-Copy-Item .env.example .env  # optional; Phase 00 tests run without .env or live services
+Copy-Item .env.example .env  # configure DATABASE_URL and TEST_DATABASE_URL locally; never commit .env
+.venv\Scripts\alembic.exe upgrade head
+.venv\Scripts\alembic.exe -x db_env=test upgrade head
+.venv\Scripts\python.exe -m pytest tests/unit -v
 .venv\Scripts\python.exe -m pytest tests -v
-.venv\Scripts\ruff.exe check app tests
+.venv\Scripts\ruff.exe check app tests migrations
 .venv\Scripts\mypy.exe app
 ```
 

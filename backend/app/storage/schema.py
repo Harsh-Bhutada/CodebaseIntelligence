@@ -90,10 +90,10 @@ class JobRow(Base):
     )
 
     id: Mapped[str] = mapped_column(Uuid(as_uuid=False), primary_key=True)
-    repo_id: Mapped[str] = mapped_column(
+    repo_id: Mapped[str | None] = mapped_column(
         Uuid(as_uuid=False),
-        ForeignKey("repositories.id", ondelete="CASCADE"),
-        nullable=False,
+        ForeignKey("repositories.id", ondelete="SET NULL"),
+        nullable=True,
     )
     snapshot_id: Mapped[str | None] = mapped_column(
         Uuid(as_uuid=False),

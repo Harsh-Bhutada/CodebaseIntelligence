@@ -55,6 +55,22 @@ def test_required_columns_constraints_and_indexes() -> None:
     assert tables["repositories"].c.active_snapshot_id.nullable is True
     assert tables["repositories"].c.allow_external_llm.nullable is False
 
+    jobs_repo_col = tables["jobs"].c.repo_id
+    assert jobs_repo_col.nullable is True
+    job_repo_fks = [
+        fk for fk in tables["jobs"].foreign_keys if fk.column.table.name == "repositories"
+    ]
+    assert len(job_repo_fks) == 1
+    assert job_repo_fks[0].ondelete == "SET NULL"
+
+    snap_repo_col = tables["snapshots"].c.repo_id
+    assert snap_repo_col.nullable is False
+    snap_repo_fks = [
+        fk for fk in tables["snapshots"].foreign_keys if fk.column.table.name == "repositories"
+    ]
+    assert len(snap_repo_fks) == 1
+    assert snap_repo_fks[0].ondelete == "CASCADE"
+
     snap_cols = tables["snapshots"].c
     for col in (
         "id",

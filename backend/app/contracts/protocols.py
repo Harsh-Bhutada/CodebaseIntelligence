@@ -230,7 +230,12 @@ class SnapshotStore(Protocol):
 
 @runtime_checkable
 class JobStore(Protocol):
-    """Persistence contract for Job lifecycle records."""
+    """Persistence contract for Job lifecycle records.
+
+    Detached historical jobs (such as completed repository deletion jobs) remain
+    queryable by ``job_id`` with ``repo_id=None`` and ``snapshot_id=None`` via
+    ``ON DELETE SET NULL`` once their parent repository has been deleted.
+    """
 
     def create(self, job: Job) -> Job: ...
 

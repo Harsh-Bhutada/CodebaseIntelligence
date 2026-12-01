@@ -7,7 +7,7 @@ Freezes synchronous `typing.Protocol` interfaces for all pipeline components, in
 - **Ingestion/Parsing/Graph**: `RepositoryReader`, `Parser`, `Chunker`, `GraphBuilder`, `GraphQuery`.
 - **Retrieval/Embeddings**: `Embedder` (exposes `model_name`, `model_revision`, `dimension`, `embed`), `VectorIndex`, `KeywordIndex`, `Retriever`.
 - **LLM/Intelligence/Jobs**: `LLMProvider`, `Orchestrator`, `SummaryService`, `AnalysisService`.
-- **Storage Repositories**: `RepositoryStore`, `SnapshotStore`, `JobStore`, `FileStore`, `SymbolStore`, `GraphStore`, `ChunkStore`, `SummaryStore`, `ReportStore`.
+- **Storage Repositories**: `RepositoryStore`, `SnapshotStore`, `JobStore` (documents detached job retention with `repo_id=None` / `snapshot_id=None` after repository deletion via `ON DELETE SET NULL`), `FileStore`, `SymbolStore`, `GraphStore`, `ChunkStore`, `SummaryStore`, `ReportStore`.
 
 ## Design Rationale & Alternatives
 - All protocols are `@runtime_checkable` and **synchronous**, matching `ARCHITECTURE.md` and the Phase 00 sync boundary decision.

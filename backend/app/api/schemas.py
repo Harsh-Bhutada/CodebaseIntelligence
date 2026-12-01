@@ -195,7 +195,7 @@ class JobStatusResponse(ApiSchemaModel):
     )
 
     id: EntityId
-    repo_id: EntityId
+    repo_id: EntityId | None = None
     snapshot_id: EntityId | None = None
     kind: JobKind
     status: JobStatus

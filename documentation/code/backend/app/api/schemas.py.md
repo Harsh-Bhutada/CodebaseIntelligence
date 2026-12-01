@@ -7,7 +7,7 @@ Freezes all HTTP JSON (`snake_case`) request/response DTOs, pagination bounds, e
 - Constants: `API_V1_PREFIX = "/api/v1"`, `DEFAULT_PAGE_LIMIT = 50`, `MAX_PAGE_LIMIT = 200`, `DEFAULT_SEARCH_LIMIT = 10`, `MAX_SEARCH_LIMIT = 20`, `MAX_CHAT_HISTORY_LENGTH = 20`.
 - Health/Error: `DependencyState` (`ready`, `unavailable`, `not_configured`), `HealthDependencies`, `HealthResponse`, `ErrorDetail`, `ErrorEnvelope`.
 - Pagination: `PaginatedResponse[T]`.
-- Endpoints DTOs: `CreateRepositoryRequest`, `RepositoryJobAcceptedResponse`, `RepositorySummaryResponse`, `SnapshotSummaryResponse`, `RepositoryDetailResponse`, `JobStatusResponse`, `FileSummaryResponse`, `FileContentResponse`, `SymbolResponse`, `GraphNodeResponse`, `GraphEdgeResponse`, `UnresolvedReferenceResponse`, `GraphResponse`, `SearchRequest`, `ChunkResponse`, `SearchHitResponse`, `SearchResponse`, `ChatMessageDTO`, `ChatRequest`, `CitationResponse`, `ChatResponse`, `ReportResponse`.
+- Endpoints DTOs: `CreateRepositoryRequest`, `RepositoryJobAcceptedResponse` (`repo_id` non-nullable at `202` submission), `RepositorySummaryResponse`, `SnapshotSummaryResponse`, `RepositoryDetailResponse`, `JobStatusResponse` (`repo_id` nullable `EntityId | None` so completed deletion jobs remain pollable), `FileSummaryResponse`, `FileContentResponse`, `SymbolResponse`, `GraphNodeResponse`, `GraphEdgeResponse`, `UnresolvedReferenceResponse`, `GraphResponse`, `SearchRequest`, `ChunkResponse`, `SearchHitResponse`, `SearchResponse`, `ChatMessageDTO`, `ChatRequest`, `CitationResponse`, `ChatResponse`, `ReportResponse`.
 
 ## Design Rationale & Testing
 - All DTOs inherit `ApiSchemaModel` (`extra="forbid"`) so undocumented fields fail loudly with HTTP 422.

@@ -2,7 +2,7 @@
 Use SQLAlchemy 2 and Psycopg 3 (`psycopg[binary]`) synchronously, with Alembic migrations owned by Phase 05. Native UUID PKs (`Uuid(as_uuid=False)` mapped to UUIDv4 `str` at application boundaries), timezone-aware UTC timestamps, foreign keys, parameterized queries. Chroma stores derived vectors keyed by chunk ID with snapshot metadata; SQL owns source text and metadata. No raw credentials stored.
 - repositories: id, name, source_kind, source_location (approved local relative reference or public URL), allow_external_llm, active_snapshot_id nullable, created_at.
 - snapshots: id, repo_id FK, revision, status, parser_version, embedding_model, embedding_model_revision, embedding_dimension, embedding_normalize, created_at; index repo_id/status.
-- jobs: id, repo_id, snapshot_id nullable, kind, status, stage, progress nullable, error_code/message nullable, created_at, updated_at.
+- jobs: id, repo_id nullable (`ON DELETE SET NULL` so completed deletion jobs remain queryable), snapshot_id nullable (`ON DELETE SET NULL`), kind, status, stage, progress nullable, error_code/message nullable, created_at, updated_at.
 - files: id, snapshot_id, path, content, content_hash, language, line_count; unique(snapshot_id,path).
 - symbols: id, file_id, qualified_name, kind, start_line, end_line, parent_id nullable; index file_id/qualified_name.
 - imports: id, file_id, module, imported_name nullable, alias nullable, line; index file_id.

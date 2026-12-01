@@ -1,12 +1,12 @@
 # `backend/app/storage/schema.py`
 
 ## Purpose
-Defines the frozen SQLAlchemy 2 declarative table specification matching `DATABASE_SCHEMA.md`. Alembic migrations are deferred to Phase 05.
+Defines the SQLAlchemy 2 declarative table specification matching `DATABASE_SCHEMA.md`. Alembic migrations are implemented in `backend/migrations/`.
 
 ## Tables & Constraints
 - `repositories` (`RepositoryRow`): UUID PK, `name`, `source_kind`, `source_location`, `allow_external_llm`, nullable `active_snapshot_id` FK (`use_alter=True`, `ondelete="SET NULL"`), UTC `created_at`.
 - `snapshots` (`SnapshotRow`): UUID PK, `repo_id` FK, `revision`, `status`, `parser_version`, `embedding_model`, `embedding_model_revision`, `embedding_dimension`, `embedding_normalize`, `created_at`; index `ix_snapshots_repo_id_status`.
-- `jobs` (`JobRow`): UUID PK, `repo_id` FK, nullable `snapshot_id` FK, `kind`, `status`, `stage`, `progress` (`[0.0, 1.0]` check), `error_code`, `error_message`, `created_at`, `updated_at`; index `ix_jobs_repo_id_status`.
+- `jobs` (`JobRow`): UUID PK, nullable `repo_id` FK (`ondelete="SET NULL"` so completed deletion jobs remain queryable after repository removal), nullable `snapshot_id` FK (`ondelete="SET NULL"`), `kind`, `status`, `stage`, `progress` (`[0.0, 1.0]` check), `error_code`, `error_message`, `created_at`, `updated_at`; index `ix_jobs_repo_id_status`.
 - `files` (`FileRow`): UUID PK, `snapshot_id` FK, `path`, `content`, `content_hash`, `language`, `line_count`; `uq_files_snapshot_path`, `ck_files_line_count_nonneg`.
 - `symbols` (`SymbolRow`): UUID PK, `file_id` FK, `qualified_name`, `kind`, `start_line`, `end_line`, `parent_id` self-FK; `ck_symbols_positive_line_span`, `ix_symbols_file_id_qualified_name`.
 - `imports` (`ImportRow`): UUID PK, `file_id` FK, `module`, `imported_name`, `alias`, `line`; `ck_imports_positive_line`.

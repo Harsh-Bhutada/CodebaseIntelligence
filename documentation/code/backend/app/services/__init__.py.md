@@ -1,4 +1,4 @@
 # `backend/app/services/__init__.py`
 
 ## Purpose
-Exports `AnalysisFailureRecord`, `AnalysisResult`, `IntegratedAnalysisEngine`, and `VerticalSliceService` from `app.services`.
+Exports `AnalysisFailureRecord`, `AnalysisResult`, `ConflictError`, `IntegratedAnalysisEngine`, `PostgresAnalysisService`, `SnapshotAwareRetriever`, `StartupRecoveryReport`, `VerticalSliceService`, and `recover_on_startup` from `app.services`.

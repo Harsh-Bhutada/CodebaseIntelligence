@@ -10,10 +10,13 @@ from app.contracts.models import (
     EntityId,
     GraphResult,
     ImportRef,
+    Report,
     Repository,
     Snapshot,
     SnapshotStatus,
     SourceFile,
+    SummaryRecord,
+    SummaryScopeKind,
     Symbol,
 )
 from app.contracts.protocols import FileStore
@@ -282,8 +285,58 @@ class InMemoryChunkStore:
         return sorted(matching, key=lambda c: (c.path, c.start_line, c.end_line, c.id))
 
 
+class InMemorySummaryStore:
+    """In-memory SummaryStore adapter matching PostgreSQL snapshot-scoped upsert semantics."""
+
+    def __init__(self) -> None:
+        self._items: dict[tuple[EntityId, SummaryScopeKind, str], SummaryRecord] = {}
+
+    def save(self, summary: SummaryRecord) -> SummaryRecord:
+        stored = summary.model_copy(deep=True)
+        self._items[(stored.snapshot_id, stored.scope_kind, stored.scope_id)] = stored
+        return stored.model_copy(deep=True)
+
+    def get(
+        self,
+        snapshot_id: EntityId,
+        scope_kind: SummaryScopeKind,
+        scope_id: str,
+    ) -> SummaryRecord | None:
+        found = self._items.get((snapshot_id, scope_kind, scope_id))
+        return found.model_copy(deep=True) if found is not None else None
+
+    def list_by_snapshot(self, snapshot_id: EntityId) -> list[SummaryRecord]:
+        matching = [
+            record.model_copy(deep=True)
+            for (sid, _kind, _scope), record in self._items.items()
+            if sid == snapshot_id
+        ]
+        return sorted(matching, key=lambda item: (item.scope_kind.value, item.scope_id))
+
+
+class InMemoryReportStore:
+    """In-memory ReportStore adapter matching PostgreSQL latest-report ordering."""
+
+    def __init__(self) -> None:
+        self._items: dict[EntityId, Report] = {}
+
+    def save(self, report: Report) -> Report:
+        stored = report.model_copy(deep=True)
+        self._items[stored.id] = stored
+        return stored.model_copy(deep=True)
+
+    def get_latest(self, snapshot_id: EntityId) -> Report | None:
+        matching = [
+            report for report in self._items.values() if report.snapshot_id == snapshot_id
+        ]
+        if not matching:
+            return None
+        latest = max(matching, key=lambda item: (item.created_at, item.id))
+        return latest.model_copy(deep=True)
+
+
 class InMemoryStorageBundle:
-    """Convenience container grouping temporary Phases 01-04 in-memory stores."""
+    """Convenience container grouping temporary in-memory stores."""
 
     def __init__(self) -> None:
         self.repositories = InMemoryRepositoryStore()
@@ -292,3 +345,5 @@ class InMemoryStorageBundle:
         self.symbols = InMemorySymbolStore(self.files)
         self.graphs = InMemoryGraphStore()
         self.chunks = InMemoryChunkStore()
+        self.summaries = InMemorySummaryStore()
+        self.reports = InMemoryReportStore()

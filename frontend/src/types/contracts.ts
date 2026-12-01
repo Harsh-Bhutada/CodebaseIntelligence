@@ -89,7 +89,7 @@ export interface RepositorySummaryDTO {
 
 export interface JobStatusDTO {
   id: EntityId;
-  repo_id: EntityId;
+  repo_id: EntityId | null;
   snapshot_id: EntityId | null;
   kind: JobKind;
   status: JobStatus;

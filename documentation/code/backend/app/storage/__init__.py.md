@@ -1,4 +1,4 @@
 # `backend/app/storage/__init__.py`
 
 ## Purpose
-Exports the frozen SQLAlchemy `Base` and ORM table classes from `app.storage.schema`. Concrete PostgreSQL and Chroma repository adapters will be added in Phases 01 and 05.
+Exports the SQLAlchemy `Base`, ORM table classes (`schema.py`), synchronous engine/session/health-probe utilities (`database.py`), and all PostgreSQL storage adapters (`postgres.py` + `PostgresStorageBundle`).

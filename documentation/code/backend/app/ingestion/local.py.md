@@ -1,11 +1,10 @@
 # `backend/app/ingestion/local.py`
 
 ## Purpose
-Implements the frozen `RepositoryReader` protocol for bounded, deterministic, safe ingestion of local Python repositories within explicitly configured approved root directories.
+Implements the frozen `RepositoryReader` protocol for bounded, deterministic, safe ingestion of local Python repositories within explicitly configured approved root directories. Delegates shared filtering, UTF-8 decoding, SHA-256 hashing, and language mapping helpers to `app/ingestion/common.py`.
 
 ## Classes & Functions
-- `_is_secret_filename(filename: str) -> bool`: Matches filenames against `EXCLUDED_SECRET_PATTERNS` (`.env`, `.env.*`, `*.pem`, `*.key`, `*.secret`, `id_rsa*`, etc.).
-- `_language_for_path(path: Path) -> str`: Maps file extensions to normalized language strings.
+- Re-exports `EXCLUDED_DIRS`, `EXCLUDED_SECRET_PATTERNS`, `DEFAULT_ALLOWED_EXTENSIONS`, `_is_secret_filename`, and `_language_for_path` from `app.ingestion.common` for backward compatibility.
 - `LocalRepositoryReader`:
   - `__init__(allowed_roots, allowed_extensions=(".py",), max_files=2000, max_file_bytes=524_288, max_total_bytes=52_428_800)`: Canonicalizes approved roots via `.resolve(strict=True)`.
   - `_resolve_repo_root(location: str) -> Path`: Rejects empty strings, `..` traversal, symlinks along paths, and escapes outside approved roots.

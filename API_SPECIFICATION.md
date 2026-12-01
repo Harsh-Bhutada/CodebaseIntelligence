@@ -9,7 +9,7 @@ Prefix /api/v1; JSON snake_case. Error envelope {error:{code,message,details}} w
 | GET /repositories/{repo_id} | repository + active_snapshot_id + active_snapshot |
 | POST /repositories/{repo_id}/reindex | 202 job identifiers |
 | DELETE /repositories/{repo_id} | 202 cleanup job |
-| GET /jobs/{job_id} | status, stage, progress nullable, safe error_code/error_message |
+| GET /jobs/{job_id} | status, stage, progress nullable, safe error_code/error_message; `repo_id` may be `null` after a `delete` job removes the repository |
 | GET /snapshots/{snapshot_id}/files | paginated file metadata/tree paths |
 | GET /snapshots/{snapshot_id}/files/{file_id} | content, path, line_count, start_line, end_line; optional start_line/end_line |
 | GET /snapshots/{snapshot_id}/symbols | paginated symbols; optional file_id |
