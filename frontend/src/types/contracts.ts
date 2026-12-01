@@ -235,6 +235,23 @@ export interface ReportResponseDTO {
   created_at: UtcIsoTimestamp;
 }
 
+export interface SnapshotSummaryDTO {
+  id: EntityId;
+  repo_id: EntityId;
+  revision: string;
+  status: SnapshotStatus;
+  parser_version: string;
+  embedding_model: string;
+  embedding_model_revision: string;
+  embedding_dimension: number;
+  embedding_normalize: boolean;
+  created_at: UtcIsoTimestamp;
+}
+
+export interface RepositoryDetailDTO extends RepositorySummaryDTO {
+  active_snapshot: SnapshotSummaryDTO | null;
+}
+
 /** Internal camelCase view model mapped from HealthResponseDTO. */
 export interface HealthViewModel {
   status: "ok" | "degraded";

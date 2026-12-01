@@ -1,13 +1,17 @@
 # `frontend/src/api/client.ts`
 
 ## Purpose
-Provides a typed `fetch`-based HTTP client for `/api/v1/health`, DTO-to-view-model mapping (`mapHealthResponse`), and standardized `ErrorEnvelopeDTO` parsing (`ApiClientError`).
+Defines the shared `CodeIntelApiClient` interface and real HTTP adapter `HttpCodeIntelApiClient` covering all 15 frozen `/api/v1` endpoints, while preserving Phase 00 exports `ApiClientError`, `mapHealthResponse`, and `fetchHealth`.
 
-## Functions & Classes
-- `ApiClientError(status, code, message, details)`
-- `mapHealthResponse(dto: HealthResponseDTO): HealthViewModel`
-- `fetchHealth(baseUrl = "", fetchFn = fetch): Promise<HealthViewModel>`
+## Architecture & Request Lifecycle
+- **Interfaces:** `CodeIntelApiClient`, `PaginationParams`, `SymbolQueryParams`, `FileSpanParams`, `GraphQueryParams`, `HttpClientOptions`.
+- **Timeout & Cancellation:** `createTimeoutController` combines caller `AbortSignal` with a bounded request timeout (`DEFAULT_REQUEST_TIMEOUT_MS = 30_000`) so unmounted components, mode switches, or rapid search queries cancel stale requests cleanly.
+- **No Silent Mock Fallback or Retries:** HTTP errors (`4xx`/`5xx`), timeouts, or malformed payloads throw `ApiClientError` (`status`, `code`, `details`) without retrying mutations or activating mock mode.
+- **Runtime Shape Validation:** `requestJson` verifies non-null object/array structure before returning typed DTOs (`invalid_response` error on unexpected shapes).
 
-## Security & Testing
-- Frontend communicates solely with FastAPI `/api/v1`; never contacts Groq or PostgreSQL directly.
-- Tested with mocked `fetch` in `frontend/tests/App.test.tsx`.
+## Security & Complexity
+URL path segments use `encodeURIComponent`; `ErrorEnvelopeDTO` error details avoid secret leakage. Per-request parsing overhead is `O(payload_size)`.
+
+## Interview Q&A
+- **Q:** Why use an explicit `CodeIntelApiClient` interface instead of checking `if (MOCK)` inside each feature?
+  **A:** Dependency inversion keeps UI components agnostic of data transport, guarantees mock and live HTTP paths satisfy the identical TypeScript contract, and makes mock removal trivial before production deployment.

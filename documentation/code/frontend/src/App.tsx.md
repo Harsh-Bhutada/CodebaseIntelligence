@@ -1,13 +1,16 @@
 # `frontend/src/App.tsx`
 
 ## Purpose
-Minimal Phase 00 React shell displaying the platform title, Phase 00 badge, and live `/api/v1/health` dependency readiness cards with a manual refresh trigger.
+Primary Phase 07 React developer workspace shell orchestrating API client mode selection, repository lifecycle actions, job polling, health readiness, keyboard-accessible tab navigation, and shared source-range navigation.
 
-## State & Flow
-- `LoadState` holds `{loading, health, error}`.
-- `loadHealth()` invokes `fetchHealth()` and handles `ApiClientError` or unreachable-backend states cleanly without crashing.
-- Semantic HTML (`main`, `header`, `section`, `article`, `role="alert"`) and accessible button/heading labels.
+## Component Hierarchy & Data Flow
+`App` owns the active `apiMode` (`"http"` default unless `VITE_USE_MOCK_API === "true"`), `CodeIntelApiClient` instance, `selectedRepoId`, `repoDetail`, snapshot artifacts (`files`, `symbols`, `graph`, `report`), `selectedSource`, and `useJobPoller`. Switching API mode or snapshot aborts all in-flight requests (`AbortController`) and clears incompatible state so mock and HTTP responses never mix and real HTTP errors never silently fall back to mock data.
 
-## Testing & Limitations
-- Feature views (repo manager, explorer, graph, search, chat, reports) are intentionally deferred to Phase 07.
-- Tested in `frontend/tests/App.test.tsx`.
+## Child Views
+1. `OverviewPanel` (includes Phase 00 preserved `data-testid="overall-status"` dependency health cards)
+2. `CodeExplorerPanel`
+3. `GraphExplorerPanel`
+4. `SearchPanel`
+5. `ChatPanel`
+6. `ReportPanel`
+plus `JobProgressBanner` and `RepositoryModal`.

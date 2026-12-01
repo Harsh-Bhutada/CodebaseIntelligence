@@ -1,5 +1,5 @@
 # Project manifest — actual state
-Status: PHASE 06 VERIFIED (Phases 00–06 VERIFIED). Phase 06 Advanced AI Intelligence (`ToolCallingOrchestrator`, `HierarchicalSummaryService`, bottom-up `FILE`->`MODULE`->`REPOSITORY` summarization, `SnapshotToolRegistry`, `ObservedSpanTracker`, `ExecutionBudgetTracker`, hardened `GroqLLMProvider`, `InMemorySummaryStore`/`InMemoryReportStore`, and Phase 06 config defaults) is verified with `113 passed in 9.55s`, Ruff clean, and Mypy clean across 52 source files. Phase 07 (`prompts/07-frontend.md`) is eligible to start; Phase 08 awaits Phase 07 verification.
+Status: PHASE 07 VERIFIED (Phases 00–07 VERIFIED). Phase 07 React Dashboard & Explorer (`CodeIntelApiClient`, `HttpCodeIntelApiClient`, explicit `MockCodeIntelApiClient`, `useJobPoller`, `RepositoryModal`, `OverviewPanel`, `CodeExplorerPanel`, bounded React Flow `GraphExplorerPanel`, `SearchPanel`, snapshot-isolated `ChatPanel`, `ReportPanel`, and `SafeMarkdown`) is verified across `npm run typecheck`, `18` Vitest tests (`5` files), `npm run build`, and all 6 Chrome DevTools Mock API Mode flows (desktop & mobile). Phase 08 (`prompts/08-api.md`) is now eligible to start.
 
 ## Update after each phase
 Record date/commit, phase status, actual file tree delta, implemented module responsibilities, public signatures and DTOs, schema/migration versions, dependency versions, configuration names (never values), decisions and deviations, integration status, tests executed and results, manual verification, known limitations and next eligible phase. Parallel tasks submit deltas to integrator rather than editing this file concurrently. Remove stale statements; retain decision history. Never mark a planned feature implemented or a test passed without evidence.
@@ -7,7 +7,7 @@ Record date/commit, phase status, actual file tree delta, implemented module res
 ## Current baseline
 - Date: 2026-12-01
 - Git root: `C:/Users/nitin/Projects/CodebaseIntelligence`
-- Latest committed baseline: `8df89b5` (`feat(phase-03): implement code tokenizer, BM25, RRF, reranker, and graph expansion`); Phases 04 and 05 are verified in the working tree and ready to commit.
+- Latest committed baseline: `ae2acec` (`Phase 06 completed`; Phases 00–06 committed and verified).
 - Python environment: `3.12.16` in `backend/.venv` (`requires-python = ">=3.12,<3.13"`), global Python `3.13.1` untouched.
 - Node environment: Node `v25.9.0`, npm `11.1.0` in `frontend/`.
 
@@ -21,7 +21,7 @@ Record date/commit, phase status, actual file tree delta, implemented module res
 | 04 | VERIFIED | [04-integrate-analysis.md](documentation/phases/04-integrate-analysis.md) — 86 backend pytest passed, Ruff clean, Mypy clean (40 files), real CPU `demo_cli --mode integrated` smoke check passed |
 | 05 | VERIFIED | [05-persistence.md](documentation/phases/05-persistence.md) — 99 backend pytest passed (with real PostgreSQL 16.16 `codeintel_test`), Ruff clean, Mypy clean (46 files), Alembic `0001_initial_schema` verified on dev & test, symmetric DB role isolation verified, frontend `typecheck` & 3 Vitest passed |
 | 06 | VERIFIED | [06-intelligence.md](documentation/phases/06-intelligence.md) — 113 backend pytest passed (including unit + PostgreSQL 16.16 `codeintel_test` integration), Ruff clean, Mypy clean (52 files) |
-| 07 | NOT STARTED | Eligible to start (depends on Phase 04) |
+| 07 | VERIFIED | [07-frontend.md](documentation/phases/07-frontend.md) — `npm run typecheck` passed, `18` Vitest tests (`5` files) passed, `npm run build` passed (`6.63s`), all 6 Chrome DevTools Mock API flows & desktop/mobile responsive checks passed |
 | 08 | NOT STARTED | None |
 | 09 | NOT STARTED | None |
 | 10 | NOT STARTED | None |
@@ -60,6 +60,16 @@ Record date/commit, phase status, actual file tree delta, implemented module res
   - `backend/tests/unit/test_tool_orchestrator.py`
   - `backend/tests/unit/test_hierarchical_summarizer_and_reports.py`
   - `backend/tests/integration/test_phase06_intelligence_postgres.py`
+- **Phase 07 frontend modules (`VERIFIED`)**:
+  - **Dependencies (`frontend/package.json`)**: `@xyflow/react` (`^13.0.3`), `react-markdown` (`^10.1.0`), `lucide-react` (`^1.85.0`).
+  - **Contracts & API (`frontend/src/`)**: `types/contracts.ts` (`SnapshotSummaryDTO`, `RepositoryDetailDTO`), `api/client.ts` (`CodeIntelApiClient`, `HttpCodeIntelApiClient`, timeout + `AbortController`, preserved `fetchHealth`), `api/mockFixtures.ts`, `api/mockClient.ts` (`MockCodeIntelApiClient`), `api/index.ts` (`VITE_USE_MOCK_API`).
+  - **Hooks, Utils & UI**: `hooks/useJobPoller.ts`, `utils/{fileTree.ts,safeMarkdown.tsx}`, `components/StatusBadge.tsx`, `features/repositories/{RepositoryModal.tsx,JobProgressBanner.tsx}`, `features/overview/OverviewPanel.tsx`, `features/explorer/CodeExplorerPanel.tsx`, `features/graph/GraphExplorerPanel.tsx`, `features/search/SearchPanel.tsx`, `features/chat/ChatPanel.tsx`, `features/report/ReportPanel.tsx`, `App.tsx`, `index.css`.
+- **Phase 07 frontend tests (`VERIFIED`)**:
+  - `frontend/tests/App.test.tsx` (preserved Phase 00 tests)
+  - `frontend/tests/apiClientAndMock.test.ts`
+  - `frontend/tests/repositoryAndJobs.test.tsx`
+  - `frontend/tests/explorerAndGraph.test.tsx`
+  - `frontend/tests/searchChatAndReport.test.tsx`
 
 ## Decisions and deviations
 1. Phase 04 preserves `VerticalSliceService` intact alongside `IntegratedAnalysisEngine`.
@@ -73,7 +83,7 @@ Record date/commit, phase status, actual file tree delta, implemented module res
 
 ## Pending file operations / integration proposals
 - Phase 08 must wire `postgres_database_probe`, `PostgresStorageBundle`, `PostgresAnalysisService`, `SnapshotAwareRetriever`, `recover_on_startup`, `ToolCallingOrchestrator`, and `HierarchicalSummaryService` into FastAPI lifespan and `/api/v1` routers (`app/main.py`, `app/api/health.py`, and new API routers).
-- Phase 07 must sanitize rendered report Markdown / LLM prose safely (no raw HTML script execution).
+- **Phase 07 Frontend Design & Security**: Uses `@xyflow/react` with deterministic column-by-kind layout (`file` -> `module` -> `symbol`), CommonMark-safe `react-markdown` (`skipHtml`, `rehype-raw` omitted, no `remark-gfm` needed for Phase 06 reports, remote image requests blocked, `javascript:`/`data:` URLs blocked), sequential timeout-based `useJobPoller`, snapshot-isolated client-local chat history (max 20 messages / 4000 chars), and explicit `VITE_USE_MOCK_API` / runtime mode switch defaulting to HTTP without silent fallback.
 
 ## Verification evidence
 - **Phases 00–03 (VERIFIED)**: `76` backend pytest passed (`3.09s`), Ruff `0` errors, Mypy `0` errors (`39` files), `3` frontend Vitest passed, TS typecheck & Vite build passed.
@@ -87,8 +97,14 @@ Record date/commit, phase status, actual file tree delta, implemented module res
   - `.venv\Scripts\mypy.exe app` -> **Success: no issues found in 52 source files**
   - `.venv\Scripts\python.exe -m pytest tests -v` -> **113 passed in 9.55s** (0 failed, 0 skipped, including all Phase 06 unit tests and PostgreSQL 16.16 `codeintel_test` integration test).
 
+- **Phase 07 (`2026-12-01`, VERIFIED)**:
+  - `npm run typecheck` (`tsc -b --noEmit`) -> **PASSED** (0 errors).
+  - `npx vitest run` -> **5 files passed (18 passed in 5.48s)**.
+  - `npm run build` (`tsc -b && vite build`) -> **PASSED** (`2408` modules built in `6.63s`).
+  - Chrome DevTools Mock API Mode walkthrough (`http://127.0.0.1:5173`) -> **PASSED** (all 6 flows + `1280x800` desktop & `390x844` mobile layout verified with 0 JS runtime errors; `evaluate_script` blocked by user rule so attribute/layout assertions checked via accessibility snapshots & screenshots).
+
 ## Context Required for Next Phase
-- **Next eligible phases**: `07` ([prompts/07-frontend.md](prompts/07-frontend.md)); `08` ([prompts/08-api.md](prompts/08-api.md)) once `06` and `07` are verified.
-- **Shared documents**: `MASTER_PROMPT.md`, `PROJECT_SPECIFICATION.md`, `ARCHITECTURE.md`, `AI_DEVELOPMENT_RULES.md`, `PHASE_PLAN.md`, `API_SPECIFICATION.md`, `DATABASE_SCHEMA.md`, `TESTING_STRATEGY.md`, `project_manifest.md`, `documentation/phases/{00-foundation.md,01-vertical-slice.md,02-static-analysis.md,03-hybrid-retrieval.md,04-integrate-analysis.md,05-persistence.md,06-intelligence.md}`, `prompts/{07-frontend.md,08-api.md}`.
-- **Actual source & contracts**: `backend/app/contracts/*`, `backend/app/storage/{schema.py,database.py,postgres.py,memory.py}`, `backend/app/ingestion/{common.py,local.py,github.py}`, `backend/app/services/{analysis_engine.py,snapshot_retriever.py,analysis_lifecycle.py,vertical_slice.py}`, `backend/app/intelligence/{baseline_rag.py,budgets.py,prompts.py,tools.py,orchestrator.py,summarizer.py,reporter.py,__init__.py}`, `backend/app/llm/{groq_provider.py,__init__.py}`, `backend/app/retrieval/*`, `backend/app/parsing/*`, `backend/app/graph/*`, `backend/migrations/*`, `frontend/*`.
-- **Blockers / pending**: None for Phases 00–06 (`backend/app/main.py` and `backend/app/api/health.py` live wiring intentionally deferred to Phase 08).
+- **Next eligible phases**: `08` ([prompts/08-api.md](prompts/08-api.md)) once Phase 07 verification is completed; `09` ([prompts/09-fullstack.md](prompts/09-fullstack.md)) for live frontend-to-backend integration.
+- **Shared documents**: `MASTER_PROMPT.md`, `PROJECT_SPECIFICATION.md`, `ARCHITECTURE.md`, `AI_DEVELOPMENT_RULES.md`, `PHASE_PLAN.md`, `API_SPECIFICATION.md`, `DATABASE_SCHEMA.md`, `TESTING_STRATEGY.md`, `project_manifest.md`, `documentation/phases/{00-foundation.md,01-vertical-slice.md,02-static-analysis.md,03-hybrid-retrieval.md,04-integrate-analysis.md,05-persistence.md,06-intelligence.md,07-frontend.md}`, `prompts/{08-api.md,09-fullstack.md}`.
+- **Actual source & contracts**: `backend/app/contracts/*`, `backend/app/api/schemas.py`, `backend/app/storage/{schema.py,database.py,postgres.py,memory.py}`, `backend/app/ingestion/{common.py,local.py,github.py}`, `backend/app/services/{analysis_engine.py,snapshot_retriever.py,analysis_lifecycle.py,vertical_slice.py}`, `backend/app/intelligence/{baseline_rag.py,budgets.py,prompts.py,tools.py,orchestrator.py,summarizer.py,reporter.py,__init__.py}`, `backend/app/llm/{groq_provider.py,__init__.py}`, `backend/app/retrieval/*`, `backend/app/parsing/*`, `backend/app/graph/*`, `backend/migrations/*`, `frontend/src/**/*`, `frontend/tests/*`.
+- **Blockers / pending**: None for Phases 00–07 (Mock API verified; real frontend-to-backend HTTP wiring and live stack verification belong to Phases 08 and 09).

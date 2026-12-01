@@ -1,8 +1,10 @@
 # `frontend/src/types/contracts.ts`
 
 ## Purpose
-Defines strict TypeScript wire DTO interfaces (`*DTO`) synchronized with `backend/app/api/schemas.py` (`snake_case`) and internal `camelCase` view models (`HealthViewModel`).
+Exact TypeScript mirror of frozen snake_case DTO schemas in `backend/app/api/schemas.py` plus internal camelCase `HealthViewModel`.
 
-## Design Rationale
-- Separating wire `*DTO` types from internal `camelCase` UI view models preserves the cross-language naming boundary defined in `ARCHITECTURE.md`.
-- `JobStatusDTO.repo_id` is `EntityId | null` (approved Decision 3 delta) so frontend polling can read terminal `succeeded` state on a `delete` job after repository removal, while `RepositoryJobAcceptedResponseDTO.repo_id` remains `EntityId`.
+## Phase 07 Addition
+Added `SnapshotSummaryDTO` and `RepositoryDetailDTO` (extending `RepositorySummaryDTO` with `active_snapshot: SnapshotSummaryDTO | null`) to match `SnapshotSummaryResponse` and `RepositoryDetailResponse` in `backend/app/api/schemas.py` without altering any existing frozen types or Phase 00 exports.
+
+## Frontend-to-Backend Data Flow
+All API adapters (`HttpCodeIntelApiClient` and `MockCodeIntelApiClient`) speak exclusively in these frozen DTO contracts so switching from mock mode to Phase 08 FastAPI routes requires zero view-layer DTO rewrites.

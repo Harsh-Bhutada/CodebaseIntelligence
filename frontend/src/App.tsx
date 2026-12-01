@@ -1,108 +1,597 @@
-import { useCallback, useEffect, useState } from "react";
-import { ApiClientError, fetchHealth } from "./api/client";
-import type { HealthViewModel } from "./types/contracts";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  Activity,
+  FileCode2,
+  FileText,
+  GitFork,
+  Layers,
+  MessageSquare,
+  Plus,
+  Search,
+  Server,
+} from "lucide-react";
+import { ApiClientError } from "./api/client";
+import { createApiClient, getInitialApiMode, type ApiMode } from "./api";
+import { StatusBadge } from "./components/StatusBadge";
+import { ChatPanel } from "./features/chat/ChatPanel";
+import {
+  CodeExplorerPanel,
+  type SourceNavigationTarget,
+} from "./features/explorer/CodeExplorerPanel";
+import { GraphExplorerPanel } from "./features/graph/GraphExplorerPanel";
+import { OverviewPanel, type WorkspaceTab } from "./features/overview/OverviewPanel";
+import { ReportPanel } from "./features/report/ReportPanel";
+import { JobProgressBanner } from "./features/repositories/JobProgressBanner";
+import { RepositoryModal } from "./features/repositories/RepositoryModal";
+import { SearchPanel } from "./features/search/SearchPanel";
+import { useJobPoller } from "./hooks/useJobPoller";
+import type {
+  CreateRepositoryRequestDTO,
+  EntityId,
+  FileSummaryDTO,
+  GraphResponseDTO,
+  HealthViewModel,
+  JobStatusDTO,
+  ReportResponseDTO,
+  RepositoryDetailDTO,
+  RepositorySummaryDTO,
+  SymbolDTO,
+} from "./types/contracts";
 
-interface LoadState {
+export interface AppProps {
+  initialApiMode?: ApiMode;
+}
+
+interface SnapshotArtifacts {
+  files: FileSummaryDTO[];
+  symbols: SymbolDTO[];
+  graph: GraphResponseDTO | null;
+  report: ReportResponseDTO | null;
   loading: boolean;
-  health: HealthViewModel | null;
   error: string | null;
 }
 
-export function App() {
-  const [state, setState] = useState<LoadState>({
-    loading: true,
-    health: null,
-    error: null,
+const EMPTY_ARTIFACTS: SnapshotArtifacts = {
+  files: [],
+  symbols: [],
+  graph: null,
+  report: null,
+  loading: false,
+  error: null,
+};
+
+const WORKSPACE_TABS: ReadonlyArray<{
+  id: WorkspaceTab;
+  label: string;
+}> = [
+  { id: "overview", label: "Overview" },
+  { id: "explorer", label: "Code Explorer" },
+  { id: "graph", label: "Call & Dep Graph" },
+  { id: "search", label: "Search" },
+  { id: "chat", label: "Grounded Q&A" },
+  { id: "report", label: "Report" },
+];
+
+function renderTabIcon(tab: WorkspaceTab) {
+  switch (tab) {
+    case "overview":
+      return <Layers size={15} aria-hidden="true" />;
+    case "explorer":
+      return <FileCode2 size={15} aria-hidden="true" />;
+    case "graph":
+      return <GitFork size={15} aria-hidden="true" />;
+    case "search":
+      return <Search size={15} aria-hidden="true" />;
+    case "chat":
+      return <MessageSquare size={15} aria-hidden="true" />;
+    case "report":
+      return <FileText size={15} aria-hidden="true" />;
+  }
+}
+
+export function App({ initialApiMode }: AppProps) {
+  const [apiMode, setApiMode] = useState<ApiMode>(
+    () => initialApiMode ?? getInitialApiMode(),
+  );
+  const client = useMemo(() => createApiClient(apiMode), [apiMode]);
+
+  const [activeTab, setActiveTab] = useState<WorkspaceTab>("overview");
+  const [health, setHealth] = useState<HealthViewModel | null>(null);
+  const [healthError, setHealthError] = useState<string | null>(null);
+
+  const [repositories, setRepositories] = useState<RepositorySummaryDTO[]>([]);
+  const [selectedRepoId, setSelectedRepoId] = useState<EntityId | null>(null);
+  const [repoDetail, setRepoDetail] = useState<RepositoryDetailDTO | null>(null);
+  const [artifacts, setArtifacts] = useState<SnapshotArtifacts>(EMPTY_ARTIFACTS);
+  const [repoLoadError, setRepoLoadError] = useState<string | null>(null);
+
+  const [selectedSource, setSelectedSource] =
+    useState<SourceNavigationTarget | null>(null);
+
+  const [submitModalOpen, setSubmitModalOpen] = useState(false);
+  const [submittingRepo, setSubmittingRepo] = useState(false);
+  const [submitServerError, setSubmitServerError] = useState<string | null>(null);
+  const [mutatingRepo, setMutatingRepo] = useState(false);
+
+  const pendingSelectRepoIdRef = useRef<EntityId | null>(null);
+  const refreshTriggerRef = useRef<() => void>(() => {});
+
+  const loadHealth = useCallback(
+    async (signal?: AbortSignal) => {
+      setHealthError(null);
+      try {
+        const data = await client.health(signal);
+        if (!signal?.aborted) {
+          setHealth(data);
+        }
+      } catch (err) {
+        if (signal?.aborted) {
+          return;
+        }
+        if (err instanceof DOMException && err.name === "AbortError") {
+          return;
+        }
+        const message =
+          err instanceof ApiClientError
+            ? `${err.code}: ${err.message}`
+            : "Backend health endpoint unreachable.";
+        setHealth(null);
+        setHealthError(message);
+      }
+    },
+    [client],
+  );
+
+  const loadRepositories = useCallback(
+    async (preferredRepoId?: EntityId | null, signal?: AbortSignal) => {
+      setRepoLoadError(null);
+      try {
+        const page = await client.listRepositories({ limit: 50, offset: 0 }, signal);
+        if (signal?.aborted) {
+          return;
+        }
+        setRepositories(page.items);
+        setSelectedRepoId((current) => {
+          if (preferredRepoId && page.items.some((r) => r.id === preferredRepoId)) {
+            return preferredRepoId;
+          }
+          if (current && page.items.some((r) => r.id === current)) {
+            return current;
+          }
+          return page.items[0]?.id ?? null;
+        });
+      } catch (err) {
+        if (signal?.aborted) {
+          return;
+        }
+        if (err instanceof DOMException && err.name === "AbortError") {
+          return;
+        }
+        // Preserve repositories empty state cleanly on initial un-wired HTTP backend.
+        if (err instanceof ApiClientError && err.status === 404) {
+          setRepositories([]);
+          setSelectedRepoId(null);
+          return;
+        }
+        const message =
+          err instanceof ApiClientError
+            ? `${err.code}: ${err.message}`
+            : "Failed to load repositories.";
+        setRepoLoadError(message);
+      }
+    },
+    [client],
+  );
+
+  const loadSelectedRepoAndSnapshot = useCallback(
+    async (repoId: EntityId | null, signal?: AbortSignal) => {
+      if (!repoId) {
+        setRepoDetail(null);
+        setArtifacts(EMPTY_ARTIFACTS);
+        return;
+      }
+
+      setArtifacts((prev) => ({ ...prev, loading: true, error: null }));
+
+      try {
+        const detail = await client.getRepository(repoId, signal);
+        if (signal?.aborted) {
+          return;
+        }
+        setRepoDetail(detail);
+
+        const snapId = detail.active_snapshot_id;
+        if (!snapId) {
+          setArtifacts({ ...EMPTY_ARTIFACTS, loading: false });
+          return;
+        }
+
+        const [filesRes, symbolsRes, graphRes, reportRes] = await Promise.all([
+          client.listFiles(snapId, { limit: 200, offset: 0 }, signal),
+          client.listSymbols(snapId, { limit: 200, offset: 0 }, signal),
+          client.getGraph(snapId, { limit: 50 }, signal),
+          client.getReport(snapId, signal).catch((err) => {
+            if (err instanceof ApiClientError && err.status === 404) {
+              return null;
+            }
+            throw err;
+          }),
+        ]);
+
+        if (signal?.aborted) {
+          return;
+        }
+
+        setArtifacts({
+          files: filesRes.items,
+          symbols: symbolsRes.items,
+          graph: graphRes,
+          report: reportRes,
+          loading: false,
+          error: null,
+        });
+      } catch (err) {
+        if (signal?.aborted) {
+          return;
+        }
+        if (err instanceof DOMException && err.name === "AbortError") {
+          return;
+        }
+        const message =
+          err instanceof ApiClientError
+            ? `${err.code}: ${err.message}`
+            : "Failed to load repository snapshot artifacts.";
+        setArtifacts({ ...EMPTY_ARTIFACTS, loading: false, error: message });
+      }
+    },
+    [client],
+  );
+
+  const handleTerminalJob = useCallback(
+    (job: JobStatusDTO) => {
+      if (job.status !== "succeeded") {
+        return;
+      }
+      const nextRepoId = pendingSelectRepoIdRef.current ?? job.repo_id;
+      pendingSelectRepoIdRef.current = null;
+      void loadRepositories(nextRepoId);
+      refreshTriggerRef.current();
+    },
+    [loadRepositories],
+  );
+
+  const jobPoller = useJobPoller({
+    client,
+    onTerminal: handleTerminalJob,
   });
 
-  const loadHealth = useCallback(async () => {
-    setState((prev) => ({ ...prev, loading: true, error: null }));
+  // Reset incompatible state and fetch fresh health + repo list on mode change.
+  useEffect(() => {
+    const controller = new AbortController();
+    setHealth(null);
+    setHealthError(null);
+    setRepositories([]);
+    setSelectedRepoId(null);
+    setRepoDetail(null);
+    setArtifacts(EMPTY_ARTIFACTS);
+    setSelectedSource(null);
+    setRepoLoadError(null);
+    setSubmitServerError(null);
+
+    void loadHealth(controller.signal);
+    void loadRepositories(null, controller.signal);
+
+    return () => {
+      controller.abort();
+    };
+  }, [client, loadHealth, loadRepositories]);
+
+  // Reload active repository detail & snapshot artifacts whenever selectedRepoId changes.
+  useEffect(() => {
+    const controller = new AbortController();
+    refreshTriggerRef.current = () => {
+      void loadSelectedRepoAndSnapshot(selectedRepoId);
+    };
+    void loadSelectedRepoAndSnapshot(selectedRepoId, controller.signal);
+
+    return () => {
+      controller.abort();
+    };
+  }, [loadSelectedRepoAndSnapshot, selectedRepoId]);
+
+  const handleModeChange = (nextMode: ApiMode) => {
+    if (nextMode === apiMode) {
+      return;
+    }
+    jobPoller.reset();
+    pendingSelectRepoIdRef.current = null;
+    setApiMode(nextMode);
+  };
+
+  const handleCreateRepository = async (payload: CreateRepositoryRequestDTO) => {
+    setSubmittingRepo(true);
+    setSubmitServerError(null);
     try {
-      const data = await fetchHealth();
-      setState({ loading: false, health: data, error: null });
+      const accepted = await client.createRepository(payload);
+      pendingSelectRepoIdRef.current = accepted.repo_id;
+      setSubmitModalOpen(false);
+      jobPoller.startPolling(accepted.job_id);
+      await loadRepositories(accepted.repo_id);
     } catch (err) {
       const message =
         err instanceof ApiClientError
           ? `${err.code}: ${err.message}`
-          : "Backend health endpoint unreachable.";
-      setState({ loading: false, health: null, error: message });
+          : "Failed to submit repository.";
+      setSubmitServerError(message);
+    } finally {
+      setSubmittingRepo(false);
     }
+  };
+
+  const handleReindex = async () => {
+    if (!selectedRepoId || mutatingRepo) {
+      return;
+    }
+    setMutatingRepo(true);
+    setRepoLoadError(null);
+    try {
+      const accepted = await client.reindexRepository(selectedRepoId);
+      pendingSelectRepoIdRef.current = accepted.repo_id;
+      jobPoller.startPolling(accepted.job_id);
+    } catch (err) {
+      const message =
+        err instanceof ApiClientError
+          ? `${err.code}: ${err.message}`
+          : "Failed to start repository reindex.";
+      setRepoLoadError(message);
+    } finally {
+      setMutatingRepo(false);
+    }
+  };
+
+  const handleDelete = async () => {
+    if (!selectedRepoId || mutatingRepo) {
+      return;
+    }
+    setMutatingRepo(true);
+    setRepoLoadError(null);
+    try {
+      const accepted = await client.deleteRepository(selectedRepoId);
+      pendingSelectRepoIdRef.current = null;
+      jobPoller.startPolling(accepted.job_id);
+    } catch (err) {
+      const message =
+        err instanceof ApiClientError
+          ? `${err.code}: ${err.message}`
+          : "Failed to start repository deletion.";
+      setRepoLoadError(message);
+    } finally {
+      setMutatingRepo(false);
+    }
+  };
+
+  const navigateToSource = useCallback((target: SourceNavigationTarget) => {
+    setSelectedSource(target);
+    setActiveTab("explorer");
   }, []);
 
-  useEffect(() => {
-    void loadHealth();
-  }, [loadHealth]);
+  const activeSnapshotId = repoDetail?.active_snapshot_id ?? null;
 
   return (
-    <main className="app-shell">
-      <header className="shell-header">
-        <div>
-          <h1>Codebase Intelligence Platform</h1>
-          <p>Evidence-backed repository analysis, graph exploration, and grounded Q&amp;A.</p>
+    <div className="workspace-root">
+      <header className="workspace-header">
+        <div className="workspace-header__brand">
+          <div className="brand-title-row">
+            <h1>Codebase Intelligence</h1>
+            <StatusBadge
+              label={apiMode === "mock" ? "Mock API Mode" : "Live HTTP Mode"}
+              tone={apiMode === "mock" ? "warning" : "accent"}
+              icon={<Server size={13} />}
+              testId="api-mode-badge"
+            />
+            {health && (
+              <StatusBadge
+                label={`API: ${health.status}`}
+                tone={health.status === "ok" ? "success" : "warning"}
+                icon={<Activity size={13} />}
+              />
+            )}
+          </div>
+          <p className="muted-text small-text">
+            Evidence-backed static analysis, dependency graphing, hybrid retrieval, and cited Q&amp;A.
+          </p>
         </div>
-        <span className="phase-badge">Phase 00 · Contract Freeze Shell</span>
-      </header>
 
-      <section className="panel" aria-labelledby="health-heading">
-        <div className="panel-header">
-          <h2 id="health-heading">API &amp; Dependency Readiness</h2>
+        <div className="workspace-header__controls">
+          <label className="inline-control">
+            <span className="small-text muted-text">Repository</span>
+            <select
+              aria-label="Active repository selector"
+              className="select-input"
+              value={selectedRepoId ?? ""}
+              onChange={(e) => {
+                setSelectedSource(null);
+                setSelectedRepoId(e.target.value || null);
+              }}
+            >
+              {repositories.length === 0 && <option value="">No repositories</option>}
+              {repositories.map((repo) => (
+                <option key={repo.id} value={repo.id}>
+                  {repo.name} ({repo.source_kind})
+                </option>
+              ))}
+            </select>
+          </label>
+
+          {repoDetail?.active_snapshot && (
+            <span className="snapshot-pill mono-text" title={repoDetail.active_snapshot.id}>
+              rev: {repoDetail.active_snapshot.revision.slice(0, 12)}
+            </span>
+          )}
+
           <button
             type="button"
-            className="refresh-button"
-            onClick={() => void loadHealth()}
+            className="btn-primary btn-sm"
+            onClick={() => {
+              setSubmitServerError(null);
+              setSubmitModalOpen(true);
+            }}
           >
-            Refresh
+            <Plus size={15} aria-hidden="true" />
+            <span>Submit Repo</span>
           </button>
+
+          <div className="segmented-toggle" role="group" aria-label="API client mode switch">
+            <button
+              type="button"
+              className={`seg-btn ${apiMode === "http" ? "seg-btn--active" : ""}`}
+              onClick={() => handleModeChange("http")}
+            >
+              Live HTTP
+            </button>
+            <button
+              type="button"
+              className={`seg-btn ${apiMode === "mock" ? "seg-btn--active" : ""}`}
+              onClick={() => handleModeChange("mock")}
+            >
+              Mock API
+            </button>
+          </div>
         </div>
+      </header>
 
-        {state.loading && <p>Checking backend health...</p>}
+      <div className="workspace-container">
+        <JobProgressBanner
+          job={jobPoller.job}
+          polling={jobPoller.polling}
+          interrupted={jobPoller.interrupted}
+          error={jobPoller.error}
+          onResume={jobPoller.resumePolling}
+          onDismiss={jobPoller.reset}
+        />
 
-        {!state.loading && state.error && (
-          <p role="alert" className="error-text">
-            {state.error}
-          </p>
-        )}
+        <nav
+          className="workspace-tabs"
+          role="tablist"
+          aria-label="Workspace views"
+          onKeyDown={(e) => {
+            const currentIndex = WORKSPACE_TABS.findIndex((t) => t.id === activeTab);
+            if (e.key === "ArrowRight") {
+              const next = WORKSPACE_TABS[(currentIndex + 1) % WORKSPACE_TABS.length];
+              if (next) setActiveTab(next.id);
+            } else if (e.key === "ArrowLeft") {
+              const prev =
+                WORKSPACE_TABS[
+                  (currentIndex - 1 + WORKSPACE_TABS.length) % WORKSPACE_TABS.length
+                ];
+              if (prev) setActiveTab(prev.id);
+            }
+          }}
+        >
+          {WORKSPACE_TABS.map((tab) => {
+            const isSelected = tab.id === activeTab;
+            return (
+              <button
+                key={tab.id}
+                type="button"
+                role="tab"
+                id={`tab-${tab.id}`}
+                aria-selected={isSelected}
+                aria-controls={`panel-${tab.id}`}
+                className={`tab-btn ${isSelected ? "tab-btn--active" : ""}`}
+                onClick={() => setActiveTab(tab.id)}
+              >
+                {renderTabIcon(tab.id)}
+                <span>{tab.label}</span>
+              </button>
+            );
+          })}
+        </nav>
 
-        {!state.loading && state.health && (
-          <>
-            <p>
-              Service status:{" "}
-              <strong data-testid="overall-status">{state.health.status}</strong> · v
-              {state.health.version} ({state.health.environment})
-            </p>
-            <div className="dependency-grid">
-              <article className="dependency-card">
-                <span className="dependency-label">Database (PostgreSQL)</span>
-                <span
-                  className="dependency-value"
-                  data-state={state.health.dependencies.database}
-                >
-                  {state.health.dependencies.database}
-                </span>
-              </article>
-              <article className="dependency-card">
-                <span className="dependency-label">Vector Store (Chroma)</span>
-                <span
-                  className="dependency-value"
-                  data-state={state.health.dependencies.vectorStore}
-                >
-                  {state.health.dependencies.vectorStore}
-                </span>
-              </article>
-              <article className="dependency-card">
-                <span className="dependency-label">LLM Provider (Groq)</span>
-                <span
-                  className="dependency-value"
-                  data-state={state.health.dependencies.llmProvider}
-                >
-                  {state.health.dependencies.llmProvider}
-                </span>
-              </article>
-            </div>
-          </>
-        )}
-      </section>
-    </main>
+        <main
+          id={`panel-${activeTab}`}
+          role="tabpanel"
+          aria-labelledby={`tab-${activeTab}`}
+          className="workspace-main"
+        >
+          {activeTab === "overview" && (
+            <OverviewPanel
+              repository={repoDetail}
+              files={artifacts.files}
+              symbols={artifacts.symbols}
+              graph={artifacts.graph}
+              report={artifacts.report}
+              health={health}
+              healthError={healthError}
+              loading={artifacts.loading}
+              error={repoLoadError ?? artifacts.error}
+              mutating={mutatingRepo}
+              onRefreshHealth={() => void loadHealth()}
+              onReindex={handleReindex}
+              onDelete={handleDelete}
+              onNavigateTab={setActiveTab}
+              onOpenSubmitModal={() => {
+                setSubmitServerError(null);
+                setSubmitModalOpen(true);
+              }}
+            />
+          )}
+
+          {activeTab === "explorer" && (
+            <CodeExplorerPanel
+              client={client}
+              snapshotId={activeSnapshotId}
+              files={artifacts.files}
+              symbols={artifacts.symbols}
+              selectedTarget={selectedSource}
+              onSelectSource={(target) => setSelectedSource(target)}
+            />
+          )}
+
+          {activeTab === "graph" && (
+            <GraphExplorerPanel
+              client={client}
+              snapshotId={activeSnapshotId}
+              onNavigateSource={navigateToSource}
+            />
+          )}
+
+          {activeTab === "search" && (
+            <SearchPanel
+              client={client}
+              snapshotId={activeSnapshotId}
+              onNavigateSource={navigateToSource}
+            />
+          )}
+
+          {activeTab === "chat" && (
+            <ChatPanel
+              client={client}
+              snapshotId={activeSnapshotId}
+              allowExternalLlm={repoDetail?.allow_external_llm ?? false}
+              onNavigateSource={navigateToSource}
+            />
+          )}
+
+          {activeTab === "report" && (
+            <ReportPanel
+              client={client}
+              snapshotId={activeSnapshotId}
+              repoName={repoDetail?.name ?? null}
+              allowExternalLlm={repoDetail?.allow_external_llm ?? false}
+            />
+          )}
+        </main>
+      </div>
+
+      <RepositoryModal
+        open={submitModalOpen}
+        submitting={submittingRepo}
+        serverError={submitServerError}
+        onClose={() => setSubmitModalOpen(false)}
+        onSubmit={handleCreateRepository}
+      />
+    </div>
   );
 }
 
