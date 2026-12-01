@@ -12,7 +12,8 @@ Implements the single-process persistent `PostgresAnalysisService` (`AnalysisSer
 - `PostgresAnalysisService`:
   - Uses a bounded `ThreadPoolExecutor(max_workers=max_concurrent_jobs)` (default `1`) and lock-guarded queue counter bounded by `max_queued_jobs` (default `10`), rejecting overflow with `BudgetExceededError`.
   - Prevents concurrent `ingest`/`reindex`/`delete` operations on the same repository or source via `ConflictError`.
-  - `submit`, `reindex`, `delete_repository`, `wait_for_job`, `shutdown(wait=True)`, `has_active_workers()`, `retriever`.
+  - `submit`, `reindex`, `delete_repository`, `submit_report`, `wait_for_job`, `shutdown(wait=True)`, `has_active_workers()`, `retriever`.
+- `submit_report(snapshot_id, summary_service)`: Validates `READY` snapshot & repository external LLM consent (`ProviderUnavailableError` 503), guards duplicate report snapshots (`_active_report_snapshots`) and conflicting active repo jobs (`ConflictError` 409), persists `JobKind.REPORT`/`JobStage.REPORTING` before scheduling on the bounded executor, runs `summary_service.generate(snapshot_id)`, and marks `SUCCEEDED` only after validated report persistence completes.
   - Reindex creates a brand-new `STAGING` snapshot while keeping prior `READY` snapshots intact in PostgreSQL and Chroma and evicting superseded BM25 state (`evict_superseded_bm25=True`) with lazy reconstruction via `SnapshotAwareRetriever`.
   - Deletion clears `active_snapshot_id`, transitions all snapshots to `DELETING`, deletes all historical snapshots from Chroma & BM25 idempotently, and commits `Job=SUCCEEDED` + `DELETE Repository` in one transaction (`complete_repository_deletion`).
 

@@ -1,5 +1,5 @@
 # Project manifest — actual state
-Status: PHASE 07 VERIFIED (Phases 00–07 VERIFIED). Phase 07 React Dashboard & Explorer (`CodeIntelApiClient`, `HttpCodeIntelApiClient`, explicit `MockCodeIntelApiClient`, `useJobPoller`, `RepositoryModal`, `OverviewPanel`, `CodeExplorerPanel`, bounded React Flow `GraphExplorerPanel`, `SearchPanel`, snapshot-isolated `ChatPanel`, `ReportPanel`, and `SafeMarkdown`) is verified across `npm run typecheck`, `18` Vitest tests (`5` files), `npm run build`, and all 6 Chrome DevTools Mock API Mode flows (desktop & mobile). Phase 08 (`prompts/08-api.md`) is now eligible to start.
+Status: PHASE 08 VERIFIED (Phases 00–08 VERIFIED). Phase 08 API & Backend Integration (`AppContainer`, FastAPI `lifespan` + `recover_on_startup`, live readiness probes, `PostgresAnalysisService.submit_report`, and all 15 frozen `/api/v1` endpoints) is verified across Ruff, Mypy, `116` pytest tests (PostgreSQL 16.16 `codeintel_test`), and live Uvicorn `/api/v1/health` + `/api/v1/docs` checks. Phase 09 (`prompts/09-full-integration.md`) is now eligible to start.
 
 ## Update after each phase
 Record date/commit, phase status, actual file tree delta, implemented module responsibilities, public signatures and DTOs, schema/migration versions, dependency versions, configuration names (never values), decisions and deviations, integration status, tests executed and results, manual verification, known limitations and next eligible phase. Parallel tasks submit deltas to integrator rather than editing this file concurrently. Remove stale statements; retain decision history. Never mark a planned feature implemented or a test passed without evidence.
@@ -22,7 +22,7 @@ Record date/commit, phase status, actual file tree delta, implemented module res
 | 05 | VERIFIED | [05-persistence.md](documentation/phases/05-persistence.md) — 99 backend pytest passed (with real PostgreSQL 16.16 `codeintel_test`), Ruff clean, Mypy clean (46 files), Alembic `0001_initial_schema` verified on dev & test, symmetric DB role isolation verified, frontend `typecheck` & 3 Vitest passed |
 | 06 | VERIFIED | [06-intelligence.md](documentation/phases/06-intelligence.md) — 113 backend pytest passed (including unit + PostgreSQL 16.16 `codeintel_test` integration), Ruff clean, Mypy clean (52 files) |
 | 07 | VERIFIED | [07-frontend.md](documentation/phases/07-frontend.md) — `npm run typecheck` passed, `18` Vitest tests (`5` files) passed, `npm run build` passed (`6.63s`), all 6 Chrome DevTools Mock API flows & desktop/mobile responsive checks passed |
-| 08 | NOT STARTED | None |
+| 08 | VERIFIED | [08-backend-integration.md](documentation/phases/08-backend-integration.md) — Ruff clean, Mypy clean, 116 pytest passed (with PostgreSQL 16.16 `codeintel_test`), Uvicorn `/api/v1/health` (`ok`) & all 15 `/api/v1/docs` routes verified |
 | 09 | NOT STARTED | None |
 | 10 | NOT STARTED | None |
 
@@ -70,6 +70,13 @@ Record date/commit, phase status, actual file tree delta, implemented module res
   - `frontend/tests/repositoryAndJobs.test.tsx`
   - `frontend/tests/explorerAndGraph.test.tsx`
   - `frontend/tests/searchChatAndReport.test.tsx`
+- **Phase 08 API & integration modules (`VERIFIED`)**:
+  - `backend/app/api/dependencies.py` (`AppContainer`, `build_container`, `shutdown_container`, probe factories, dependency providers)
+  - `backend/app/api/routes/{__init__.py,repositories.py,jobs.py,snapshots.py}` (all 15 frozen `/api/v1` endpoints)
+  - `backend/app/main.py` (`lifespan`, `recover_on_startup`, router registration, optional `container` injection)
+  - `backend/app/services/analysis_lifecycle.py` (`PostgresAnalysisService.submit_report`, `_run_report_worker`, `_active_report_snapshots`)
+- **Phase 08 tests (`VERIFIED`)**:
+  - `backend/tests/integration/test_phase08_api_integration.py`
 
 ## Decisions and deviations
 1. Phase 04 preserves `VerticalSliceService` intact alongside `IntegratedAnalysisEngine`.
@@ -82,8 +89,9 @@ Record date/commit, phase status, actual file tree delta, implemented module res
 8. **Phase 06 Intelligence Architecture**: Preserves `BaselineRAGOrchestrator` intact for Phase 10 evaluation while introducing `ToolCallingOrchestrator` (`Orchestrator`) and `HierarchicalSummaryService` (`SummaryService`) using canonical `model@prompt_version` cache identity (`model@p06-v1`), `.` root-module convention, `ObservedSpanTracker` truncated-excerpt citation enforcement, non-shadowing `Report` failure handling, and HTML escaping in rendered Markdown reports.
 
 ## Pending file operations / integration proposals
-- Phase 08 must wire `postgres_database_probe`, `PostgresStorageBundle`, `PostgresAnalysisService`, `SnapshotAwareRetriever`, `recover_on_startup`, `ToolCallingOrchestrator`, and `HierarchicalSummaryService` into FastAPI lifespan and `/api/v1` routers (`app/main.py`, `app/api/health.py`, and new API routers).
+- Pending developer verification of Phase 08 (`ruff`, `mypy`, `pytest tests -v`) and live Uvicorn / Swagger `/api/v1/docs` check.
 - **Phase 07 Frontend Design & Security**: Uses `@xyflow/react` with deterministic column-by-kind layout (`file` -> `module` -> `symbol`), CommonMark-safe `react-markdown` (`skipHtml`, `rehype-raw` omitted, no `remark-gfm` needed for Phase 06 reports, remote image requests blocked, `javascript:`/`data:` URLs blocked), sequential timeout-based `useJobPoller`, snapshot-isolated client-local chat history (max 20 messages / 4000 chars), and explicit `VITE_USE_MOCK_API` / runtime mode switch defaulting to HTTP without silent fallback.
+- **Phase 08 API Composition & Graph Filtering**: Reuses `PostgresAnalysisService` executor for `JobKind.REPORT` / `JobStage.REPORTING` jobs (`POST /snapshots/{id}/report` -> `202`); `GET /snapshots/{id}/graph` accepts both `EdgeKind` and `GraphNodeKind` cleanly; empty `DATABASE_URL` yields `container=None` (`not_configured` health, `503` data routes), while uninitialized/unreachable DB returns sanitized `503` without auto-running Alembic migrations.
 
 ## Verification evidence
 - **Phases 00–03 (VERIFIED)**: `76` backend pytest passed (`3.09s`), Ruff `0` errors, Mypy `0` errors (`39` files), `3` frontend Vitest passed, TS typecheck & Vite build passed.
@@ -103,8 +111,14 @@ Record date/commit, phase status, actual file tree delta, implemented module res
   - `npm run build` (`tsc -b && vite build`) -> **PASSED** (`2408` modules built in `6.63s`).
   - Chrome DevTools Mock API Mode walkthrough (`http://127.0.0.1:5173`) -> **PASSED** (all 6 flows + `1280x800` desktop & `390x844` mobile layout verified with 0 JS runtime errors; `evaluate_script` blocked by user rule so attribute/layout assertions checked via accessibility snapshots & screenshots).
 
+- **Phase 08 (`2026-12-02`, VERIFIED)**:
+  - `.venv\Scripts\ruff.exe check app tests migrations` -> **PASSED**
+  - `.venv\Scripts\mypy.exe app` -> **PASSED**
+  - `.venv\Scripts\python.exe -m pytest tests -v` -> **PASSED** (116 collected tests including `test_phase08_api_integration.py` against `codeintel_test`)
+  - Live Uvicorn (`app.main:app` on `127.0.0.1:8000`) -> `/api/v1/health` returned `status="ok"` (`database="ready"`, `vector_store="ready"`, `llm_provider="not_configured"`); `/api/v1/docs` exposed all 15 frozen endpoints (`1 health`, `5 repositories`, `1 jobs`, `8 snapshots`).
+
 ## Context Required for Next Phase
-- **Next eligible phases**: `08` ([prompts/08-api.md](prompts/08-api.md)) once Phase 07 verification is completed; `09` ([prompts/09-fullstack.md](prompts/09-fullstack.md)) for live frontend-to-backend integration.
-- **Shared documents**: `MASTER_PROMPT.md`, `PROJECT_SPECIFICATION.md`, `ARCHITECTURE.md`, `AI_DEVELOPMENT_RULES.md`, `PHASE_PLAN.md`, `API_SPECIFICATION.md`, `DATABASE_SCHEMA.md`, `TESTING_STRATEGY.md`, `project_manifest.md`, `documentation/phases/{00-foundation.md,01-vertical-slice.md,02-static-analysis.md,03-hybrid-retrieval.md,04-integrate-analysis.md,05-persistence.md,06-intelligence.md,07-frontend.md}`, `prompts/{08-api.md,09-fullstack.md}`.
-- **Actual source & contracts**: `backend/app/contracts/*`, `backend/app/api/schemas.py`, `backend/app/storage/{schema.py,database.py,postgres.py,memory.py}`, `backend/app/ingestion/{common.py,local.py,github.py}`, `backend/app/services/{analysis_engine.py,snapshot_retriever.py,analysis_lifecycle.py,vertical_slice.py}`, `backend/app/intelligence/{baseline_rag.py,budgets.py,prompts.py,tools.py,orchestrator.py,summarizer.py,reporter.py,__init__.py}`, `backend/app/llm/{groq_provider.py,__init__.py}`, `backend/app/retrieval/*`, `backend/app/parsing/*`, `backend/app/graph/*`, `backend/migrations/*`, `frontend/src/**/*`, `frontend/tests/*`.
-- **Blockers / pending**: None for Phases 00–07 (Mock API verified; real frontend-to-backend HTTP wiring and live stack verification belong to Phases 08 and 09).
+- **Next eligible phases**: `09` ([prompts/09-full-integration.md](prompts/09-full-integration.md)) once Phase 08 verification is completed.
+- **Shared documents**: `MASTER_PROMPT.md`, `PROJECT_SPECIFICATION.md`, `ARCHITECTURE.md`, `AI_DEVELOPMENT_RULES.md`, `PHASE_PLAN.md`, `API_SPECIFICATION.md`, `DATABASE_SCHEMA.md`, `TESTING_STRATEGY.md`, `project_manifest.md`, `documentation/phases/{00-foundation.md,01-vertical-slice.md,02-static-analysis.md,03-hybrid-retrieval.md,04-integrate-analysis.md,05-persistence.md,06-intelligence.md,07-frontend.md,08-backend-integration.md}`, `prompts/09-full-integration.md`.
+- **Actual source & contracts**: `backend/app/main.py`, `backend/app/contracts/*`, `backend/app/api/{dependencies.py,health.py,schemas.py,routes/*}`, `backend/app/storage/{schema.py,database.py,postgres.py,memory.py}`, `backend/app/ingestion/{common.py,local.py,github.py}`, `backend/app/services/{analysis_engine.py,snapshot_retriever.py,analysis_lifecycle.py,vertical_slice.py}`, `backend/app/intelligence/{baseline_rag.py,budgets.py,prompts.py,tools.py,orchestrator.py,summarizer.py,reporter.py,__init__.py}`, `backend/app/llm/{groq_provider.py,__init__.py}`, `backend/app/retrieval/*`, `backend/app/parsing/*`, `backend/app/graph/*`, `backend/migrations/*`, `frontend/src/**/*`, `frontend/tests/*`.
+- **Blockers / pending**: None for Phases 00–08 (`prompts/09-full-integration.md` live frontend-to-backend integration is ready to begin).

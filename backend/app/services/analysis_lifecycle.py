@@ -32,6 +32,7 @@ from app.contracts.protocols import (
     LLMProvider,
     Parser,
     RepositoryReader,
+    SummaryService,
     VectorIndex,
 )
 from app.core.errors import (
@@ -40,6 +41,8 @@ from app.core.errors import (
     ErrorCode,
     InvalidInputError,
     NotFoundError,
+    ProviderUnavailableError,
+    SnapshotNotReadyError,
     redact_secrets,
 )
 from app.graph.builder import StaticGraphBuilder
@@ -239,6 +242,7 @@ class PostgresAnalysisService:
         self._running_count = 0
         self._active_repo_ids: set[EntityId] = set()
         self._active_sources: set[tuple[str, str]] = set()
+        self._active_report_snapshots: set[EntityId] = set()
         self._futures_by_job_id: dict[EntityId, Future[None]] = {}
 
     @property
@@ -414,6 +418,67 @@ class PostgresAnalysisService:
                 job.id,
                 repo.id,
                 source_key,
+            )
+            self._futures_by_job_id[job.id] = future
+            return job
+
+    def submit_report(self, snapshot_id: EntityId, summary_service: SummaryService) -> Job:
+        """Queue a bounded background architecture report generation job for a READY snapshot."""
+        with self._lock:
+            self._ensure_open_locked()
+            snapshot = self._storage.snapshots.get(snapshot_id)
+            if snapshot is None:
+                raise NotFoundError("Snapshot not found.", details={"snapshot_id": snapshot_id})
+            if snapshot.status != SnapshotStatus.READY:
+                raise SnapshotNotReadyError(
+                    "Snapshot is not ready for report generation.",
+                    details={"snapshot_id": snapshot_id, "status": snapshot.status.value},
+                )
+
+            repo = self._storage.repositories.get(snapshot.repo_id)
+            if repo is None:
+                raise NotFoundError("Repository not found.", details={"repo_id": snapshot.repo_id})
+            if not repo.allow_external_llm:
+                raise ProviderUnavailableError(
+                    "External LLM access is not permitted for this repository.",
+                    details={"repo_id": repo.id},
+                )
+
+            if snapshot_id in self._active_report_snapshots:
+                raise ConflictError(
+                    "A report generation job is already queued or running for this snapshot.",
+                    details={"snapshot_id": snapshot_id},
+                )
+            if repo.id in self._active_repo_ids or self._storage.jobs.has_active_job(repo.id):
+                raise ConflictError(
+                    "Cannot generate report while another repository job is queued or running.",
+                    details={"repo_id": repo.id},
+                )
+            self._ensure_queue_capacity_locked()
+
+            now = datetime.now(UTC)
+            job = self._storage.jobs.create(
+                Job(
+                    id=new_entity_id(),
+                    repo_id=repo.id,
+                    snapshot_id=snapshot_id,
+                    kind=JobKind.REPORT,
+                    status=JobStatus.QUEUED,
+                    stage=JobStage.REPORTING,
+                    progress=0.0,
+                    created_at=now,
+                    updated_at=now,
+                )
+            )
+            self._active_repo_ids.add(repo.id)
+            self._active_report_snapshots.add(snapshot_id)
+            self._queued_count += 1
+            future = self._executor.submit(
+                self._run_report_worker,
+                job.id,
+                repo.id,
+                snapshot_id,
+                summary_service,
             )
             self._futures_by_job_id[job.id] = future
             return job
@@ -637,3 +702,42 @@ class PostgresAnalysisService:
                 pass
         finally:
             self._finish_worker_slot(repo_id, source_key)
+
+    def _run_report_worker(
+        self,
+        job_id: EntityId,
+        repo_id: EntityId,
+        snapshot_id: EntityId,
+        summary_service: SummaryService,
+    ) -> None:
+        self._transition_to_running()
+        try:
+            self._storage.jobs.update_progress(
+                job_id, JobStatus.RUNNING, JobStage.REPORTING, progress=0.10
+            )
+            summary_service.generate(snapshot_id)
+            self._storage.jobs.update_progress(
+                job_id, JobStatus.SUCCEEDED, JobStage.REPORTING, progress=1.0
+            )
+        except Exception as exc:
+            error_code = (
+                exc.code.value
+                if isinstance(exc, AppError)
+                else ErrorCode.PROVIDER_UNAVAILABLE.value
+            )
+            message = redact_secrets(f"{type(exc).__name__}: {exc}")
+            try:
+                self._storage.jobs.update_progress(
+                    job_id,
+                    JobStatus.FAILED,
+                    JobStage.REPORTING,
+                    error_code=error_code,
+                    error_message=message,
+                )
+            except Exception:
+                pass
+        finally:
+            with self._lock:
+                self._running_count = max(0, self._running_count - 1)
+                self._active_repo_ids.discard(repo_id)
+                self._active_report_snapshots.discard(snapshot_id)
