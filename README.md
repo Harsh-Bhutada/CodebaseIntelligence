@@ -123,7 +123,7 @@ All `VITE_*` variables are public in client bundles—never place Groq API keys 
 
 ---
 
-## Running Verification Suites
+## Running Verification & Evaluation Suites
 
 ### Backend (`backend/`)
 ```powershell
@@ -131,6 +131,37 @@ All `VITE_*` variables are public in client bundles—never place Groq API keys 
 .venv\Scripts\mypy.exe app
 .venv\Scripts\python.exe -m pytest tests -v
 ```
+
+### Phase 10 Reproducible Evaluation Benchmark (`backend/`)
+Compare **Track A (Retrieval)** and **Track B (Answer Generation)** on `eval-p10-v1` (42 validated queries: 36 answerable across 6 categories + 6 unanswerable abstention queries; canonical source-span matching):
+```powershell
+# Default offline deterministic regression mode (no model download / no LLM quota):
+.venv\Scripts\python.exe -m tests.evaluation.runner --mode deterministic
+
+# CPU real neural embeddings (BAAI/bge-small-en-v1.5) + deterministic Track B orchestration:
+.venv\Scripts\python.exe -m tests.evaluation.runner --mode real-embedder
+```
+
+#### Measured Benchmark Summary (`eval-p10-v1`)
+> **Note:** Track A evaluates ranking on the 36 answerable queries separately from the 6 unanswerable diagnostics. Track B uses `DeterministicEvalLLM` to isolate grounding, abstention, and tool/token behavior without fabricated external LLM scores (`--mode live-llm` requires explicit opt-in and is `NOT RUN` here).
+
+**Track A — Retrieval (`BAAI/bge-small-en-v1.5`, 384d CPU | `symbol-aware` 36 chunks):**
+| Strategy | Recall@3 | Recall@5 | MRR | Median (ms) | p95 (ms) | Unans. Max Score |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| `baseline_vector` | 0.5634 | 0.7162 | 0.7231 | 31.70 | 47.60 | 0.0164 |
+| `keyword_bm25` | 0.4884 | 0.6282 | 0.5116 | 0.40 | 0.52 | 0.0164 |
+| `hybrid_rrf_noop` | 0.5704 | 0.7000 | 0.6398 | 34.97 | 46.15 | 0.0328 |
+| `hybrid_rrf_rerank` | 0.5542 | 0.6444 | 0.6074 | 39.70 | 52.86 | 0.1010 |
+| `hybrid_graph_expanded` | 0.5403 | 0.6167 | 0.5926 | 37.59 | 49.39 | 0.1010 |
+
+*(In `--mode deterministic` 32-D regression, `hybrid_rrf_rerank` boosts MRR from `0.5139` -> `0.6407` and Recall@3 from `0.5079` -> `0.5750`, whereas with neural `BAAI/bge-small-en-v1.5`, `hybrid_rrf_noop` leads Recall@3 at `0.5704` while BM25 serves exact queries in `0.40 ms`.)*
+
+**Track B — Answer Generation (`BAAI/bge-small-en-v1.5` retrieval + deterministic orchestrator evaluation):**
+| System | Resp Rate (Ans) | Evid Support | Abstain Acc (Unans) | Cit Validity | Med Lat (ms) | Avg LLM | Avg Tools | Total Tokens |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| `baseline_vector_rag` | 0.8056 | 0.5440 | 1.0000 | 1.0000 | 32.92 | 1.00 | 0.00 | 43,109 |
+| `hybrid_rag` | 0.8611 | 0.5556 | 1.0000 | 1.0000 | 40.23 | 1.00 | 0.00 | 49,023 |
+| `agentic_tool_orchestrator` | 0.8611 | 0.5324 | 1.0000 | 1.0000 | 44.39 | 2.29 | 1.29 | 98,497 |
 
 ### Frontend (`frontend/`)
 ```powershell
@@ -141,8 +172,18 @@ npm run build
 
 ---
 
+## Documentation, Demo & Interview Preparation
+- **Demo Script & Architecture Q&A:** [documentation/release/DEMO_AND_INTERVIEW_GUIDE.md](documentation/release/DEMO_AND_INTERVIEW_GUIDE.md)
+- **Phase Completion Reports:** [documentation/phases/](documentation/phases/) (`00` through `10`)
+- **Recommended Portfolio Screenshots:**
+  1. **Overview & Job Lifecycle** (`1280x800`) showing `Live HTTP Mode`, PostgreSQL + Vector Ready health, and completed snapshot metrics.
+  2. **Code Explorer & Graph Inspector** showing Python AST symbol highlight alongside `file -> module -> symbol` graph + unresolved reference link.
+  3. **Hybrid Search & Consent-Safe Report/Chat** highlighting filtered RRF search hits and `provider_unavailable` / cited Markdown output.
+
+---
+
 ## Troubleshooting & Current Limitations
 - **Database Unavailable (`503 provider_unavailable`):** Confirm PostgreSQL 16 is listening on `127.0.0.1:5432` and `.venv\Scripts\alembic.exe upgrade head` has been executed against `codeintel_dev`.
 - **First-Run Embedding Model Download:** `BAAI/bge-small-en-v1.5` (~130 MB) downloads automatically on the first analysis/startup when not already cached locally in HuggingFace cache.
 - **Local Path Validation Errors:** Ensure your submitted repository directory sits inside a folder listed in `ALLOWED_LOCAL_ROOTS` in `backend/.env`.
-- **Single-User Scope:** Designed for single-process loopback local operation (`--workers 1`); multi-tenant auth and distributed workers are out of scope. Python is the primary AST-parsed language; runtime dynamic dispatch and external calls appear under unresolved references.
+- **Single-User & Static Graph Scope:** Designed for single-process loopback local operation (`--workers 1`); multi-tenant auth and distributed workers are out of scope. Python is the primary AST-parsed language; dynamic dispatch and external calls appear under conservative unresolved references. Live external LLM generation remains consent-gated (`ALLOW_EXTERNAL_LLM=true` + `GROQ_API_KEY`).

@@ -1,5 +1,5 @@
 # Project manifest — actual state
-Status: PHASE 09 VERIFIED (Phases 00–09 VERIFIED). Phase 09 Frontend/Backend Integration (`App.tsx` terminal-job race fix + report sync, `frontend/.env.example`, `README.md`, `fullstackContractSmoke.test.tsx`, `test_phase09_fullstack_wiring.py`) is verified across all backend/frontend automated suites, Vite production build, and live full-stack Chrome browser verification (local ingest, explorer, graph, search, disabled-LLM guards, reindex, Uvicorn restart persistence + lazy BM25 rebuild, mobile responsive layout, and detached `repo_id=null` delete; optional live Groq smoke test `NOT RUN`). Phase 10 (`prompts/10-evaluation-release.md`) is now eligible to start.
+Status: PHASE 10 VERIFIED (Phases 00–10 COMPLETE & VERIFIED). All phases from Foundation (00) through Evaluation, Hardening & Portfolio Release (10) are implemented and verified across backend Ruff/Mypy/128 pytest (with PostgreSQL 16.16 `codeintel_test`), frontend TypeScript/20 Vitest/Vite build, live full-stack Chrome browser E2E, Track A + Track B `eval-p10-v1` benchmarks (`--mode deterministic` & `--mode real-embedder` with `BAAI/bge-small-en-v1.5`), and Phase 10 security/hygiene audit; optional `--mode live-llm` and live Groq smoke tests remain `NOT RUN`.
 
 ## Update after each phase
 Record date/commit, phase status, actual file tree delta, implemented module responsibilities, public signatures and DTOs, schema/migration versions, dependency versions, configuration names (never values), decisions and deviations, integration status, tests executed and results, manual verification, known limitations and next eligible phase. Parallel tasks submit deltas to integrator rather than editing this file concurrently. Remove stale statements; retain decision history. Never mark a planned feature implemented or a test passed without evidence.
@@ -24,7 +24,7 @@ Record date/commit, phase status, actual file tree delta, implemented module res
 | 07 | VERIFIED | [07-frontend.md](documentation/phases/07-frontend.md) — `npm run typecheck` passed, `18` Vitest tests (`5` files) passed, `npm run build` passed (`6.63s`), all 6 Chrome DevTools Mock API flows & desktop/mobile responsive checks passed |
 | 08 | VERIFIED | [08-backend-integration.md](documentation/phases/08-backend-integration.md) — Ruff clean, Mypy clean, 116 pytest passed (with PostgreSQL 16.16 `codeintel_test`), Uvicorn `/api/v1/health` (`ok`) & all 15 `/api/v1/docs` routes verified |
 | 09 | VERIFIED | [09-full-integration.md](documentation/phases/09-full-integration.md) — Backend Ruff/Mypy/pytest, Frontend typecheck/Vitest/build, and live Chrome full-stack E2E (ingest, explorer, graph, search, consent guards, reindex, Uvicorn restart + lazy BM25, responsive, detached delete) passed; optional live Groq `NOT RUN` |
-| 10 | NOT STARTED | None |
+| 10 | VERIFIED | [10-evaluation-release.md](documentation/phases/10-evaluation-release.md) — Ruff clean, Mypy clean (57 files), 128 backend pytest passed, 20 frontend Vitest & build passed, `eval-p10-v1` deterministic & CPU `BAAI/bge-small-en-v1.5` Track A/B benchmarks & security audits passed; optional `--mode live-llm` `NOT RUN` |
 
 ## Actual files and interfaces
 - **Phase 00 (frozen & verified)**: `.gitignore`, `compose.yaml`, `README.md`, `backend/pyproject.toml`, `backend/.env.example`, `backend/app/{main.py,core/*,contracts/*,storage/schema.py,api/*}`, `frontend/*`.
@@ -85,6 +85,10 @@ Record date/commit, phase status, actual file tree delta, implemented module res
 - **Phase 09 tests (`VERIFIED`)**:
   - `frontend/tests/fullstackContractSmoke.test.tsx`
   - `backend/tests/integration/test_phase09_fullstack_wiring.py`
+- **Phase 10 evaluation, hardening & release artifacts (`VERIFIED`)**:
+  - `backend/tests/evaluation/{__init__.py,benchmark_dataset.py,runner.py,test_benchmark_evaluation.py}` (`eval-p10-v1` 42-query Track A + Track B benchmark runner & tests)
+  - `backend/tests/unit/test_security_and_hardening_audit.py` (traversal, zip-slip, secret exclusion, consent gate, prompt-injection escaping, forged citation stripping, template hygiene)
+  - `documentation/release/DEMO_AND_INTERVIEW_GUIDE.md`, updated `README.md`, `documentation/phases/10-evaluation-release.md`, and mirrored `documentation/code/...` entries.
 
 ## Decisions and deviations
 1. Phase 04 preserves `VerticalSliceService` intact alongside `IntegratedAnalysisEngine`.
@@ -131,8 +135,13 @@ Record date/commit, phase status, actual file tree delta, implemented module res
   - Frontend: `npm run typecheck`, `npx vitest run`, and `npm run build` -> **PASSED**.
   - Live Chrome Full-Stack E2E (`http://127.0.0.1:5173` <-> `http://127.0.0.1:8000` with PostgreSQL 16 + Chroma + `BAAI/bge-small-en-v1.5`) -> **PASSED** across Pass 1 (ingest, overview, explorer, graph, search, consent guards), Pass 2A (file add + reindex to v2), and Pass 2B (Uvicorn restart persistence, lazy BM25 rebuild, `1280x800` & `390x844` responsive check, confirmed delete with `repo_id=null`). Optional live Groq smoke test -> **NOT RUN** (external LLM unconfigured).
 
+- **Phase 10 (`2026-12-02`, VERIFIED)**:
+  - Backend: `.venv\Scripts\ruff.exe check app tests migrations` clean; `.venv\Scripts\mypy.exe app` clean (57 source files); `.venv\Scripts\python.exe -m pytest tests -v` -> **128 passed in 32.50s** (0 failed, 0 skipped).
+  - Frontend: `npm run typecheck` clean; `npx vitest run` -> **6 files, 20 passed (`7.12s`)**; `npm run build` clean (`2408` modules in `7.81s`).
+  - Benchmarks (`eval-p10-v1`, 42 queries: 36 answerable + 6 unanswerable): `--mode deterministic` (`hybrid_rrf_rerank` MRR `0.6407`, `agentic_tool_orchestrator` resp rate `0.8611`, cit validity `1.0000`) & `--mode real-embedder` (`BAAI/bge-small-en-v1.5`: Track A `hybrid_rrf_noop` Recall@3 `0.5704`, Track B `hybrid_rag` & `agentic_tool_orchestrator` `0.8611` resp rate / `1.0000` abstention accuracy & citation validity) passed; `--mode live-llm` `NOT RUN`.
+
 ## Context Required for Next Phase
-- **Next eligible phases**: `10` ([prompts/10-evaluation-release.md](prompts/10-evaluation-release.md)) — ready to start now.
+- **Project status**: Phases 00–10 complete; ready for portfolio release tagging/commits by repository owner.
 - **Shared documents**: `MASTER_PROMPT.md`, `PROJECT_SPECIFICATION.md`, `ARCHITECTURE.md`, `AI_DEVELOPMENT_RULES.md`, `PHASE_PLAN.md`, `API_SPECIFICATION.md`, `DATABASE_SCHEMA.md`, `TESTING_STRATEGY.md`, `README.md`, `project_manifest.md`, `documentation/phases/{00-foundation.md,01-vertical-slice.md,02-static-analysis.md,03-hybrid-retrieval.md,04-integrate-analysis.md,05-persistence.md,06-intelligence.md,07-frontend.md,08-backend-integration.md,09-full-integration.md}`, `prompts/10-evaluation-release.md`.
 - **Actual source & contracts**: `backend/app/main.py`, `backend/app/contracts/*`, `backend/app/api/{dependencies.py,health.py,schemas.py,routes/*}`, `backend/app/storage/{schema.py,database.py,postgres.py,memory.py}`, `backend/app/ingestion/{common.py,local.py,github.py}`, `backend/app/services/{analysis_engine.py,snapshot_retriever.py,analysis_lifecycle.py,vertical_slice.py}`, `backend/app/intelligence/{baseline_rag.py,budgets.py,prompts.py,tools.py,orchestrator.py,summarizer.py,reporter.py,__init__.py}`, `backend/app/llm/{groq_provider.py,__init__.py}`, `backend/app/retrieval/*`, `backend/app/parsing/*`, `backend/app/graph/*`, `backend/migrations/*`, `frontend/.env.example`, `frontend/src/**/*`, `frontend/tests/*`.
 - **Blockers / pending**: None for Phases 00–09 (`llm_provider` live Groq test remains optional/opt-in).
