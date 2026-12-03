@@ -13,7 +13,7 @@
  *   - Node.js LTS and `npm install` completed inside frontend/.
  *
  * Working Directory:
- *   c:/Users/nitin/Projects/CodebaseIntelligence/frontend
+ *   <repo-root>/frontend
  *
  * Exact Commands:
  *   npm test -- --run tests/apiClientAndMock.test.ts
@@ -24,7 +24,12 @@
  */
 
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { ApiClientError, HttpCodeIntelApiClient } from "../src/api/client";
+import {
+  ApiClientError,
+  DEFAULT_CHAT_TIMEOUT_MS,
+  DEFAULT_REQUEST_TIMEOUT_MS,
+  HttpCodeIntelApiClient,
+} from "../src/api/client";
 import { createApiClient, getInitialApiMode } from "../src/api";
 import { MOCK_COMPLETED_DETACHED_DELETE_JOB, MOCK_SNAPSHOT_AUTH_V2_ID } from "../src/api/mockFixtures";
 
@@ -158,5 +163,38 @@ describe("Typed HTTP API Client and Explicit Mock Mode", () => {
     const j2 = await mock.getJob(failedAccepted.job_id);
     expect(j2.status).toBe("failed");
     expect(j2.error_code).toBe("invalid_input");
+  });
+
+  it("allocates extended timeout for chatSnapshot while preserving short request timeouts", async () => {
+    expect(DEFAULT_REQUEST_TIMEOUT_MS).toBe(30_000);
+    expect(DEFAULT_CHAT_TIMEOUT_MS).toBeGreaterThanOrEqual(180_000);
+
+    const setTimeoutSpy = vi.spyOn(globalThis, "setTimeout");
+    const okFetch = vi.fn().mockImplementation(async (url: string) => {
+      if (url.includes("/chat")) {
+        return new Response(
+          JSON.stringify({
+            text: "ok",
+            citations: [],
+            insufficient_evidence: false,
+            warnings: [],
+          }),
+          { status: 200, headers: { "Content-Type": "application/json" } },
+        );
+      }
+      return new Response(JSON.stringify({ items: [], total: 0, limit: 50, offset: 0 }), {
+        status: 200,
+        headers: { "Content-Type": "application/json" },
+      });
+    });
+
+    const client = new HttpCodeIntelApiClient({
+      fetchFn: okFetch as unknown as typeof fetch,
+    });
+    await client.listRepositories();
+    expect(setTimeoutSpy).toHaveBeenLastCalledWith(expect.any(Function), DEFAULT_REQUEST_TIMEOUT_MS);
+
+    await client.chatSnapshot("snap-1", { question: "Where is signing?", history: [] });
+    expect(setTimeoutSpy).toHaveBeenLastCalledWith(expect.any(Function), DEFAULT_CHAT_TIMEOUT_MS);
   });
 });

@@ -21,7 +21,7 @@
 ## 2. Verification Report
 
 ### Automated Verification (`2026-11-30`)
-- **Working Directory**: `c:\Users\nitin\Projects\CodebaseIntelligence\backend`
+- **Working Directory**: `<repo-root>\backend`
 - **Initial Failures & Fixes Applied**:
   - Fixed `mypy` `comparison-overlap` in `app/services/analysis_engine.py:315` via `id(self._graph_query) != id(self._graphs)`.
   - Updated `test_integrated_analysis.py` to test `SymbolKind.CLASS`/`FUNCTION` (matching `SymbolAwareChunker`'s cohesive class chunking on `AuthService`), reset failure toggles before verifying prior snapshot health, and assert strict `snapshot_id` non-mixing on `snap_v1` vs `snap_v2`.

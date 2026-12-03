@@ -270,6 +270,8 @@ export function ChatPanel({
 
       <form onSubmit={(e) => void handleSubmit(e)} className="chat-form">
         <textarea
+          id="chat-question"
+          name="question"
           aria-label="Ask a repository question"
           className="text-input chat-textarea"
           rows={3}

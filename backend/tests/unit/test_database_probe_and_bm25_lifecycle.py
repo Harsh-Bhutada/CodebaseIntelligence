@@ -15,7 +15,7 @@ Prerequisites:
     - Python 3.12 virtual environment at backend/.venv; zero running PostgreSQL required.
 
 Working Directory:
-    c:/Users/nitin/Projects/CodebaseIntelligence/backend
+    <repo-root>/backend
 
 Exact Commands:
     .venv\\Scripts\\python.exe -m pytest tests/unit/test_database_probe_and_bm25_lifecycle.py -v

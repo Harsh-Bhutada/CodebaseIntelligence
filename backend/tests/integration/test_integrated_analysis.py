@@ -22,7 +22,7 @@ Prerequisites:
     - Python 3.12 virtual environment at backend/.venv with chromadb and networkx installed.
 
 Working Directory:
-    c:/Users/nitin/Projects/CodebaseIntelligence/backend
+    <repo-root>/backend
 
 Exact Commands:
     .venv\\Scripts\\python.exe -m pytest tests/integration/test_integrated_analysis.py -v
@@ -425,3 +425,37 @@ def test_successful_reindex_switches_active_and_retains_historical_isolation(
     v2_hits = engine.search(snap_v2, "v2_updated_endpoint", limit=5)
     assert v2_hits[0].chunk.path == "app/v2_feature.py"
     assert v2_hits[0].chunk.snapshot_id == snap_v2
+
+
+def test_engine_splits_token_dense_chunks_within_embedder_limit(tmp_path: Path) -> None:
+    """Dense chunks below max_chunk_chars but exceeding max_input_tokens must sub-split."""
+    repo_dir = tmp_path / "dense_repo"
+    repo_dir.mkdir()
+    # Multi-line dense config-like content + single dense long line under 1500 chars each
+    multiline = "\n".join([f"url_{i} = 'https://docs.example.org/p/{i}/ref'" for i in range(12)])
+    long_line = "token_val = '" + ("ab_cd_ef_" * 30) + "'"
+    (repo_dir / "dense_conf.py").write_text(f"{multiline}\n{long_line}\n", encoding="utf-8")
+
+    class _StrictTokenEmbedder(_DeterministicOfflineEmbedder):
+        max_input_tokens = 20
+
+        @staticmethod
+        def count_tokens(text: str) -> int:
+            # Approximate subword density where punctuation/underscores multiply token count.
+            normalized = text.replace("_", " ").replace("/", " ").replace(":", " ")
+            return len(normalized.split()) + 2
+
+        def embed(self, texts: list[str]) -> list[list[float]]:
+            for t in texts:
+                if self.count_tokens(t) > self.max_input_tokens:
+                    raise ValueError("Exceeded strict embedder token limit!")
+            return super().embed(texts)
+
+    storage = InMemoryStorageBundle()
+    engine = _build_engine(tmp_path, embedder=_StrictTokenEmbedder(), storage=storage)
+    res = engine.ingest_local("dense_repo", allow_external_llm=False)
+
+    assert res.snapshot.status == SnapshotStatus.READY
+    assert len(res.chunks) >= 3
+    assert all(_StrictTokenEmbedder.count_tokens(ch.text) <= 20 for ch in res.chunks)
+    assert all(ch.start_line >= 1 and ch.end_line >= ch.start_line for ch in res.chunks)

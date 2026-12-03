@@ -13,7 +13,7 @@ Prerequisites:
     - Python 3.12 virtual environment at backend/.venv with SQLAlchemy 2 installed.
 
 Working Directory:
-    c:/Users/nitin/Projects/CodebaseIntelligence/backend
+    <repo-root>/backend
 
 Exact Commands:
     .venv\\Scripts\\python.exe -m pytest tests/unit/test_db_schema.py -v

@@ -22,7 +22,7 @@ Prerequisites:
     - Dependencies synced (`uv sync --extra dev` / `uv lock`).
 
 Working Directory:
-    c:/Users/nitin/Projects/CodebaseIntelligence/backend
+    <repo-root>/backend
 
 Exact Commands:
     .venv\\Scripts\\python.exe -m pytest

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import hashlib
+import uuid
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime
@@ -63,6 +64,123 @@ from app.retrieval.reranker import Reranker
 from app.storage.memory import InMemoryStorageBundle
 
 PARSER_VERSION_INTEGRATED = "phase04-ast-graph-v1"
+_TOKEN_SPLIT_CHUNK_NAMESPACE = uuid.UUID("b9d8c112-4091-4f5a-8e33-2c138e047099")
+
+
+def _split_chunk_id(chunk: Chunk, start_line: int, end_line: int, part_index: int) -> str:
+    seed = (
+        f"{chunk.snapshot_id}:{chunk.file_id}:{start_line}:"
+        f"{end_line}:{chunk.symbol_id or ''}:{part_index}"
+    )
+    return str(uuid.uuid5(_TOKEN_SPLIT_CHUNK_NAMESPACE, seed))
+
+
+def _fit_token_line_slice(
+    line: str,
+    start_char: int,
+    *,
+    count_tokens: Callable[[str], int | None],
+    max_tokens: int,
+) -> int:
+    """Binary-search longest non-empty prefix of `line[start_char:]` fitting within `max_tokens`."""
+    lo = start_char + 1
+    hi = len(line)
+    best = lo
+    while lo <= hi:
+        mid = (lo + hi) // 2
+        count = count_tokens(line[start_char:mid])
+        if count is None or count <= max_tokens:
+            best = mid
+            lo = mid + 1
+        else:
+            hi = mid - 1
+    return best
+
+
+def _split_oversized_token_chunks(
+    chunks: Sequence[Chunk],
+    *,
+    count_tokens: Callable[[str], int | None],
+    max_tokens: int,
+) -> list[Chunk]:
+    """Ensure every persisted chunk fits within the active embedder's token ceiling."""
+    if max_tokens < 1:
+        return list(chunks)
+
+    fitted: list[Chunk] = []
+    for chunk in chunks:
+        tok_count = count_tokens(chunk.text)
+        if tok_count is None or tok_count <= max_tokens:
+            fitted.append(chunk)
+            continue
+
+        lines = chunk.text.splitlines()
+        part_idx = 0
+        idx = 0
+        total_lines = len(lines)
+        while idx < total_lines:
+            end_idx = idx
+            while end_idx < total_lines:
+                candidate = "\n".join(lines[idx : end_idx + 1])
+                cand_tokens = count_tokens(candidate)
+                if cand_tokens is not None and cand_tokens > max_tokens:
+                    break
+                end_idx += 1
+
+            if end_idx == idx:
+                line_num = chunk.start_line + idx
+                long_line = lines[idx]
+                if long_line.strip():
+                    pos = 0
+                    while pos < len(long_line):
+                        next_pos = _fit_token_line_slice(
+                            long_line, pos, count_tokens=count_tokens, max_tokens=max_tokens
+                        )
+                        seg = long_line[pos:next_pos]
+                        if seg.strip():
+                            fitted.append(
+                                Chunk(
+                                    id=_split_chunk_id(chunk, line_num, line_num, part_idx),
+                                    snapshot_id=chunk.snapshot_id,
+                                    file_id=chunk.file_id,
+                                    path=chunk.path,
+                                    start_line=line_num,
+                                    end_line=line_num,
+                                    text=seg,
+                                    symbol_id=chunk.symbol_id,
+                                    content_hash=(
+                                        f"sha256:{hashlib.sha256(seg.encode('utf-8')).hexdigest()}"
+                                    ),
+                                )
+                            )
+                            part_idx += 1
+                        pos = next_pos
+                idx += 1
+                continue
+
+            sub_text = "\n".join(lines[idx:end_idx])
+            if sub_text.strip():
+                s_line = chunk.start_line + idx
+                e_line = chunk.start_line + end_idx - 1
+                fitted.append(
+                    Chunk(
+                        id=_split_chunk_id(chunk, s_line, e_line, part_idx),
+                        snapshot_id=chunk.snapshot_id,
+                        file_id=chunk.file_id,
+                        path=chunk.path,
+                        start_line=s_line,
+                        end_line=e_line,
+                        text=sub_text,
+                        symbol_id=chunk.symbol_id,
+                        content_hash=(
+                            f"sha256:{hashlib.sha256(sub_text.encode('utf-8')).hexdigest()}"
+                        ),
+                    )
+                )
+                part_idx += 1
+            idx = end_idx
+
+    return fitted
 
 
 @dataclass(frozen=True)
@@ -327,6 +445,15 @@ class IntegratedAnalysisEngine:
             all_chunks: list[Chunk] = []
             for sf, pr in zip(source_files, parse_results, strict=True):
                 all_chunks.extend(self._chunker.chunk(sf, pr))
+
+            token_counter = getattr(self._embedder, "count_tokens", None)
+            max_tokens = getattr(self._embedder, "max_input_tokens", None)
+            if callable(token_counter) and isinstance(max_tokens, int) and max_tokens > 0:
+                all_chunks = _split_oversized_token_chunks(
+                    all_chunks,
+                    count_tokens=token_counter,
+                    max_tokens=max_tokens,
+                )
 
             stage = "graphing"
             _notify(stage, 0.55)

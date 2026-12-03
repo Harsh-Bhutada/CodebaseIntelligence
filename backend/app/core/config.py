@@ -60,6 +60,10 @@ class Settings(BaseSettings):
     embedding_device: str = "cpu"
 
     # External LLM provider (disabled unless explicitly permitted)
+    llm_provider: Literal["groq", "openai_compatible"] = "groq"
+    llm_base_url: str = ""
+    llm_api_key: SecretStr = Field(default=SecretStr(""))
+    llm_model: str = ""
     groq_model: str = "openai/gpt-oss-120b"
     groq_api_key: SecretStr = Field(default=SecretStr(""))
     allow_external_llm: bool = False
@@ -111,6 +115,7 @@ class Settings(BaseSettings):
         secrets: list[str] = []
         candidates = (
             self.groq_api_key.get_secret_value(),
+            self.llm_api_key.get_secret_value(),
             self.database_url.get_secret_value(),
             self.test_database_url.get_secret_value(),
         )
@@ -129,6 +134,8 @@ class Settings(BaseSettings):
             "embedding_dimension": self.embedding_dimension,
             "embedding_normalize": self.embedding_normalize,
             "embedding_device": self.embedding_device,
+            "llm_provider": self.llm_provider,
+            "llm_model": self.llm_model or self.groq_model,
             "groq_model": self.groq_model,
             "allow_external_llm": self.allow_external_llm,
             "database_configured": bool(self.database_url.get_secret_value().strip()),
@@ -142,6 +149,7 @@ class Settings(BaseSettings):
             "max_summary_llm_calls": self.max_summary_llm_calls,
             "summary_prompt_version": self.summary_prompt_version,
             "groq_api_key_configured": bool(self.groq_api_key.get_secret_value().strip()),
+            "llm_api_key_configured": bool(self.llm_api_key.get_secret_value().strip()),
         }
 
 

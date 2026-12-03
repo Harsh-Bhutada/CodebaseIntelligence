@@ -461,6 +461,7 @@ class LLMToolCall(FrozenContractModel):
     id: str = Field(min_length=1)
     name: str = Field(min_length=1)
     arguments: dict[str, Any] = Field(default_factory=dict)
+    extra_content: dict[str, Any] | None = None
 
 
 class LLMMessage(FrozenContractModel):

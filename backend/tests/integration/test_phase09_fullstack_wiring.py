@@ -17,7 +17,7 @@ Prerequisites:
     - `backend/.env` configured with distinct `DATABASE_URL` and `TEST_DATABASE_URL`.
 
 Working Directory:
-    c:/Users/nitin/Projects/CodebaseIntelligence/backend
+    <repo-root>/backend
 
 Exact Commands:
     .venv\\Scripts\\python.exe -m pytest tests/integration/test_phase09_fullstack_wiring.py -v

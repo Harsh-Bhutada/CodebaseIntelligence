@@ -22,6 +22,7 @@ import type {
 } from "../types/contracts";
 
 export const DEFAULT_REQUEST_TIMEOUT_MS = 30_000;
+export const DEFAULT_CHAT_TIMEOUT_MS = 180_000;
 
 export interface PaginationParams {
   limit?: number;
@@ -215,11 +216,13 @@ export class HttpCodeIntelApiClient implements CodeIntelApiClient {
   private readonly baseUrl: string;
   private readonly fetchFn: typeof fetch;
   private readonly timeoutMs: number;
+  private readonly chatTimeoutMs: number;
 
   constructor(options: HttpClientOptions = {}) {
     this.baseUrl = normalizeBaseUrl(options.baseUrl ?? "");
     this.fetchFn = options.fetchFn ?? globalThis.fetch.bind(globalThis);
     this.timeoutMs = options.timeoutMs ?? DEFAULT_REQUEST_TIMEOUT_MS;
+    this.chatTimeoutMs = options.timeoutMs ?? DEFAULT_CHAT_TIMEOUT_MS;
   }
 
   private async requestJson<T>(
@@ -227,9 +230,11 @@ export class HttpCodeIntelApiClient implements CodeIntelApiClient {
     init: RequestInit,
     validate: (payload: unknown) => payload is T,
     signal?: AbortSignal,
+    timeoutOverrideMs?: number,
   ): Promise<T> {
+    const activeTimeoutMs = timeoutOverrideMs ?? this.timeoutMs;
     const { signal: boundSignal, didTimeout, cleanup } = createTimeoutController(
-      this.timeoutMs,
+      activeTimeoutMs,
       signal,
     );
 
@@ -250,7 +255,7 @@ export class HttpCodeIntelApiClient implements CodeIntelApiClient {
         throw new ApiClientError(
           408,
           "request_timeout",
-          `Request timed out after ${this.timeoutMs}ms.`,
+          `Request timed out after ${activeTimeoutMs}ms.`,
         );
       }
       if (err instanceof DOMException && err.name === "AbortError") {
@@ -497,6 +502,7 @@ export class HttpCodeIntelApiClient implements CodeIntelApiClient {
         Array.isArray(p.citations) &&
         typeof p.insufficient_evidence === "boolean",
       signal,
+      this.chatTimeoutMs,
     );
   }
 

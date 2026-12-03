@@ -62,7 +62,7 @@ export function layoutGraphNodes(rawNodes: readonly GraphNodeDTO[]): Node[] {
     items.forEach((item, rowIdx) => {
       positioned.push({
         id: item.id,
-        position: { x: colIdx * 280 + 40, y: rowIdx * 96 + 40 },
+        position: { x: colIdx * 310 + 40, y: rowIdx * 96 + 40 },
         data: { label: `[${item.kind}] ${item.label}` },
         style: {
           background: "#131e30",
@@ -73,6 +73,9 @@ export function layoutGraphNodes(rawNodes: readonly GraphNodeDTO[]): Node[] {
           fontSize: "12px",
           fontFamily: "var(--font-mono)",
           minWidth: 190,
+          maxWidth: 260,
+          overflowWrap: "anywhere",
+          wordBreak: "break-word",
         },
       });
     });
@@ -213,6 +216,8 @@ export function GraphExplorerPanel({
             <label className="inline-control">
               <span>Node Kind</span>
               <select
+                id="graph-node-kind"
+                name="nodeKind"
                 aria-label="Filter graph node kind"
                 className="select-input"
                 value={kindFilter}
@@ -228,6 +233,8 @@ export function GraphExplorerPanel({
             <label className="inline-control">
               <span>Depth</span>
               <select
+                id="graph-depth"
+                name="depth"
                 aria-label="Graph traversal depth"
                 className="select-input"
                 value={depth}
@@ -243,6 +250,8 @@ export function GraphExplorerPanel({
             <label className="inline-control">
               <span>Limit</span>
               <select
+                id="graph-limit"
+                name="limit"
                 aria-label="Graph node limit"
                 className="select-input"
                 value={limit}

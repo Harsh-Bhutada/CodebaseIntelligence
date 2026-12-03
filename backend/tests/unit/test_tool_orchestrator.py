@@ -21,7 +21,7 @@ Prerequisites:
     - Python 3.12 virtual environment at backend/.venv; zero live API calls required.
 
 Working Directory:
-    c:/Users/nitin/Projects/CodebaseIntelligence/backend
+    <repo-root>/backend
 
 Exact Commands:
     .venv\\Scripts\\python.exe -m pytest tests/unit/test_tool_orchestrator.py -v
@@ -532,6 +532,9 @@ def test_max_tool_rounds_and_budget_reserve_force_tool_disabled_synthesis() -> N
     assert llm.recorded_tools[0] is not None
     assert llm.recorded_tools[1] is not None
     assert llm.recorded_tools[2] is None  # Synthesis runs strictly with tools disabled
+    assert all(
+        m.role != LLMMessageRole.TOOL and not m.tool_calls for m in llm.recorded_messages[-1]
+    )
 
     # Tight turn budget reserving tokens for synthesis skips tool loop before overspending
     tight_llm = _ScriptedToolLLM(

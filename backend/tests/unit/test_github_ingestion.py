@@ -17,7 +17,7 @@ Prerequisites:
     - Python 3.12 virtual environment at backend/.venv with httpx >= 0.28.0 installed.
 
 Working Directory:
-    c:/Users/nitin/Projects/CodebaseIntelligence/backend
+    <repo-root>/backend
 
 Exact Commands:
     .venv\\Scripts\\python.exe -m pytest tests/unit/test_github_ingestion.py -v
@@ -230,10 +230,24 @@ def test_github_reader_enforces_archive_size_traversal_symlink_and_entry_limits(
     with pytest.raises(InvalidInputError):
         _serve_zip(traversal_zip).read(source)
 
-    # Symlink entry
+    # Symlink entry is safely skipped without reading targets or failing sibling files
     symlink_zip = _build_zip_bytes([("repo-sha/link.py", "target", stat.S_IFLNK | 0o777)])
-    with pytest.raises(InvalidInputError):
-        _serve_zip(symlink_zip).read(source)
+    assert list(_serve_zip(symlink_zip).read(source)) == []
+
+    mixed_symlink_zip = _build_zip_bytes(
+        [
+            ("repo-sha/link.py", "target", stat.S_IFLNK | 0o777),
+            ("repo-sha/valid.py", "x = 1\n", None),
+        ]
+    )
+    mixed_reader = GitHubRepositoryReader(
+        transport=_serve_zip(mixed_symlink_zip)._transport,
+        max_archive_bytes=1024,
+        max_file_bytes=120,
+        max_total_bytes=180,
+        max_archive_entries=5,
+    )
+    assert [c.path for c in mixed_reader.read(source)] == ["valid.py"]
 
     # Decompressed individual file limit (compressed zip <= 200B, raw > 120B)
     bomb_zip = _build_zip_bytes([("repo-sha/big.py", "a = 1\n" * 60, None)])

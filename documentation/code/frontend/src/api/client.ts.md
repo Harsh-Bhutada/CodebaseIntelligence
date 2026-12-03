@@ -5,7 +5,7 @@ Defines the shared `CodeIntelApiClient` interface and real HTTP adapter `HttpCod
 
 ## Architecture & Request Lifecycle
 - **Interfaces:** `CodeIntelApiClient`, `PaginationParams`, `SymbolQueryParams`, `FileSpanParams`, `GraphQueryParams`, `HttpClientOptions`.
-- **Timeout & Cancellation:** `createTimeoutController` combines caller `AbortSignal` with a bounded request timeout (`DEFAULT_REQUEST_TIMEOUT_MS = 30_000`) so unmounted components, mode switches, or rapid search queries cancel stale requests cleanly.
+- **Timeout & Cancellation:** `createTimeoutController` combines caller `AbortSignal` with a bounded request timeout (`DEFAULT_REQUEST_TIMEOUT_MS = 30_000` for fast endpoints and `DEFAULT_CHAT_TIMEOUT_MS = 180_000` for `/chat` multi-round LLM calls) so unmounted components, mode switches, or rapid search queries cancel stale requests cleanly.
 - **No Silent Mock Fallback or Retries:** HTTP errors (`4xx`/`5xx`), timeouts, or malformed payloads throw `ApiClientError` (`status`, `code`, `details`) without retrying mutations or activating mock mode.
 - **Runtime Shape Validation:** `requestJson` verifies non-null object/array structure before returning typed DTOs (`invalid_response` error on unexpected shapes).
 

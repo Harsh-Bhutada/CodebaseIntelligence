@@ -12,7 +12,7 @@
  *   - Node.js LTS and `npm install` completed inside frontend/.
  *
  * Working Directory:
- *   c:/Users/nitin/Projects/CodebaseIntelligence/frontend
+ *   <repo-root>/frontend
  *
  * Exact Commands:
  *   npm test -- --run

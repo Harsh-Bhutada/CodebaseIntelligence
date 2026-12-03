@@ -22,7 +22,7 @@
 ## 2. Verification Report
 
 ### Automated Offline Verification (Fake Embedder & Fake LLMProvider, Isolated Chroma)
-- **Working Directory**: `c:\Users\nitin\Projects\CodebaseIntelligence\backend`
+- **Working Directory**: `<repo-root>\backend`
 - **Initial Failure & Fixes Applied**:
   - `test_rejects_unapproved_roots_traversal_and_wrong_source_kind` failed because `RepoInput` already rejects `".."` with `pydantic.ValidationError` prior to `LocalRepositoryReader.read()`; updated test to verify both `ValidationError` on `RepoInput` and `InvalidInputError` via `RepoInput.model_construct(...)`.
   - Fixed 4 Ruff warnings (`E501` line length in `local.py`/`baseline_rag.py`, `N818` `_RateLimitError` in `test_groq_provider.py`, redundant `.encode("utf-8")` in fixture `auth.py`).

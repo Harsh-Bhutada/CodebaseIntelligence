@@ -15,7 +15,7 @@ Prerequisites:
     - Python 3.12 virtual environment at backend/.venv.
 
 Working Directory:
-    c:/Users/nitin/Projects/CodebaseIntelligence/backend
+    <repo-root>/backend
 
 Exact Commands:
     .venv\\Scripts\\python.exe -m pytest tests/unit/test_ast_parser.py -v

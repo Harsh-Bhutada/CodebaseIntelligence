@@ -41,6 +41,7 @@ export function CodeExplorerPanel({
   const [loadingFile, setLoadingFile] = useState(false);
   const [fileError, setFileError] = useState<string | null>(null);
   const [symbolScope, setSymbolScope] = useState<"file" | "all">("file");
+  const [fileSymbols, setFileSymbols] = useState<SymbolDTO[] | null>(null);
 
   const highlightRef = useRef<HTMLDivElement | null>(null);
 
@@ -140,12 +141,45 @@ export function CodeExplorerPanel({
     }
   }, [fileContent, highlightStart, highlightEnd]);
 
+  // Fetch file-scoped symbols so large snapshots (>200 total symbols) still show file outline.
+  useEffect(() => {
+    if (!snapshotId || !selectedFileId || symbolScope !== "file") {
+      setFileSymbols(null);
+      return;
+    }
+
+    const controller = new AbortController();
+    client
+      .listSymbols(snapshotId, { file_id: selectedFileId, limit: 200 }, controller.signal)
+      .then((res) => {
+        if (!controller.signal.aborted) {
+          setFileSymbols(res.items);
+        }
+      })
+      .catch((err) => {
+        if (controller.signal.aborted) {
+          return;
+        }
+        if (err instanceof DOMException && err.name === "AbortError") {
+          return;
+        }
+        setFileSymbols(null);
+      });
+
+    return () => {
+      controller.abort();
+    };
+  }, [client, selectedFileId, snapshotId, symbolScope]);
+
   const displayedSymbols = useMemo(() => {
     if (symbolScope === "all" || !selectedFileId) {
       return symbols;
     }
+    if (fileSymbols !== null) {
+      return fileSymbols;
+    }
     return symbols.filter((s) => s.file_id === selectedFileId);
-  }, [selectedFileId, symbolScope, symbols]);
+  }, [fileSymbols, selectedFileId, symbolScope, symbols]);
 
   const toggleDirectory = (dirPath: string) => {
     setExpandedDirs((prev) => {

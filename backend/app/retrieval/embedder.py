@@ -84,6 +84,21 @@ class LocalSentenceTransformerEmbedder:
     def normalize(self) -> bool:
         return self._normalize
 
+    @property
+    def max_input_tokens(self) -> int:
+        """Return effective per-chunk token ceiling enforced before embedding."""
+        max_seq = getattr(self._model, "max_seq_length", None)
+        if max_seq is not None:
+            return min(int(max_seq), self._max_input_tokens)
+        return self._max_input_tokens
+
+    def count_tokens(self, text: str) -> int | None:
+        """Return tokenizer length including special tokens when tokenizer is available."""
+        tokenizer = getattr(self._model, "tokenizer", None)
+        if tokenizer is None:
+            return None
+        return len(tokenizer.encode(text, add_special_tokens=True, truncation=False))
+
     def metadata(self) -> EmbeddingConfigMetadata:
         """Return frozen embedding configuration metadata for snapshot tracking."""
         return EmbeddingConfigMetadata(
@@ -94,19 +109,15 @@ class LocalSentenceTransformerEmbedder:
         )
 
     def _validate_token_lengths(self, texts: list[str]) -> None:
-        tokenizer = getattr(self._model, "tokenizer", None)
-        if tokenizer is None:
-            return
-        max_seq = int(getattr(self._model, "max_seq_length", self._max_input_tokens))
-        effective_limit = min(max_seq, self._max_input_tokens)
+        effective_limit = self.max_input_tokens
         for idx, text in enumerate(texts):
-            token_ids = tokenizer.encode(text, add_special_tokens=True, truncation=False)
-            if len(token_ids) > effective_limit:
+            token_count = self.count_tokens(text)
+            if token_count is not None and token_count > effective_limit:
                 raise InvalidInputError(
                     "Input text exceeds embedding model token limit; split into smaller chunks.",
                     details={
                         "index": idx,
-                        "token_count": len(token_ids),
+                        "token_count": token_count,
                         "max_tokens": effective_limit,
                     },
                 )

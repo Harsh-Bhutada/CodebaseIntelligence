@@ -412,12 +412,11 @@ class GitHubRepositoryReader:
                 )
 
             for info in infos:
+                parts = _validate_archive_entry_path(info.filename)
                 mode = info.external_attr >> 16
                 if stat.S_ISLNK(mode):
-                    raise InvalidInputError(
-                        "Symlinks inside GitHub archives are forbidden.",
-                        details={"entry": info.filename},
-                    )
+                    # Skip archive symlinks without reading targets (parity with local reader).
+                    continue
                 if mode and (
                     stat.S_ISBLK(mode)
                     or stat.S_ISCHR(mode)
@@ -428,8 +427,6 @@ class GitHubRepositoryReader:
                         "Special filesystem entries inside GitHub archives are forbidden.",
                         details={"entry": info.filename},
                     )
-
-                parts = _validate_archive_entry_path(info.filename)
                 if root_prefix is None and (info.is_dir() or len(parts) > 1):
                     root_prefix = parts[0]
 

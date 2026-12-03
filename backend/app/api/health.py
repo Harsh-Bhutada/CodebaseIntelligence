@@ -32,7 +32,17 @@ def default_vector_store_probe(settings: Settings) -> DependencyState:
 
 def default_llm_provider_probe(settings: Settings) -> DependencyState:
     """Report external LLM readiness without sending network requests or exposing keys."""
-    if not settings.allow_external_llm or not settings.groq_api_key.get_secret_value().strip():
+    if not settings.allow_external_llm:
+        return DependencyState.NOT_CONFIGURED
+    if settings.llm_provider == "openai_compatible":
+        if not (
+            settings.llm_base_url.strip()
+            and settings.llm_api_key.get_secret_value().strip()
+            and (settings.llm_model.strip() or settings.groq_model.strip())
+        ):
+            return DependencyState.NOT_CONFIGURED
+        return DependencyState.UNAVAILABLE
+    if not settings.groq_api_key.get_secret_value().strip():
         return DependencyState.NOT_CONFIGURED
     return DependencyState.UNAVAILABLE
 

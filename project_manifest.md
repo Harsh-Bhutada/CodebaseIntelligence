@@ -6,7 +6,7 @@ Record date/commit, phase status, actual file tree delta, implemented module res
 
 ## Current baseline
 - Date: 2026-12-01
-- Git root: `C:/Users/nitin/Projects/CodebaseIntelligence`
+- Git root: `<repo-root>`
 - Latest committed baseline: `ae2acec` (`Phase 06 completed`; Phases 00–06 committed and verified).
 - Python environment: `3.12.16` in `backend/.venv` (`requires-python = ">=3.12,<3.13"`), global Python `3.13.1` untouched.
 - Node environment: Node `v25.9.0`, npm `11.1.0` in `frontend/`.

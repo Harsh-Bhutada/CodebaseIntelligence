@@ -18,7 +18,7 @@
 ## 2. Verification Report
 
 ### Automated Verification (`2026-11-30`)
-- **Working Directory**: `c:\Users\nitin\Projects\CodebaseIntelligence\backend`
+- **Working Directory**: `<repo-root>\backend`
 - **Initial Failure & Fixes Applied**:
   - `mypy app` initially reported missing stubs for `networkx` (`import-untyped`) and `list[str]` passed to `allowed_edge_endpoints: set[str]` in `app/graph/query.py:112`; fixed via `set(visited_ids)` in `query.py` and `[[tool.mypy.overrides]]` for `networkx.*` in `pyproject.toml`.
 - **Passing Final Commands**:

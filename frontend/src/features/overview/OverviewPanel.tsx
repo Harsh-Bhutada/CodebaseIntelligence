@@ -346,7 +346,7 @@ export function OverviewPanel({
                 </span>
               </article>
               <article className="dependency-card">
-                <span className="dependency-label">LLM Provider (Groq)</span>
+                <span className="dependency-label">LLM Provider</span>
                 <span className="dependency-value" data-state={health.dependencies.llmProvider}>
                   {health.dependencies.llmProvider}
                 </span>

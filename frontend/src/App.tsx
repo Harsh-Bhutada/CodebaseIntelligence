@@ -451,6 +451,8 @@ export function App({ initialApiMode }: AppProps) {
           <label className="inline-control">
             <span className="small-text muted-text">Repository</span>
             <select
+              id="active-repository-select"
+              name="repository"
               aria-label="Active repository selector"
               className="select-input"
               value={selectedRepoId ?? ""}
@@ -601,24 +603,24 @@ export function App({ initialApiMode }: AppProps) {
             />
           )}
 
-          {activeTab === "search" && (
+          <div hidden={activeTab !== "search"}>
             <SearchPanel
               client={client}
               snapshotId={activeSnapshotId}
               onNavigateSource={navigateToSource}
             />
-          )}
+          </div>
 
-          {activeTab === "chat" && (
+          <div hidden={activeTab !== "chat"}>
             <ChatPanel
               client={client}
               snapshotId={activeSnapshotId}
               allowExternalLlm={repoDetail?.allow_external_llm ?? false}
               onNavigateSource={navigateToSource}
             />
-          )}
+          </div>
 
-          {activeTab === "report" && (
+          <div hidden={activeTab !== "report"}>
             <ReportPanel
               client={client}
               snapshotId={activeSnapshotId}
@@ -626,7 +628,7 @@ export function App({ initialApiMode }: AppProps) {
               allowExternalLlm={repoDetail?.allow_external_llm ?? false}
               onReportSynced={handleReportSynced}
             />
-          )}
+          </div>
         </main>
       </div>
 

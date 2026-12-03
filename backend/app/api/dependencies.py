@@ -18,6 +18,7 @@ from app.ingestion.local import LocalRepositoryReader
 from app.intelligence.orchestrator import ToolCallingOrchestrator
 from app.intelligence.reporter import HierarchicalSummaryService
 from app.llm.groq_provider import GroqLLMProvider
+from app.llm.openai_compatible import OpenAICompatibleLLMProvider
 from app.retrieval.embedder import LocalSentenceTransformerEmbedder
 from app.retrieval.keyword_index import InMemoryBM25KeywordIndex
 from app.retrieval.vector_index import ChromaVectorIndex
@@ -100,6 +101,50 @@ def _close_quietly(obj: object | None) -> None:
             pass
 
 
+def resolve_active_llm_model(settings: Settings) -> str:
+    """Return configured external model name for the active LLM provider."""
+    if settings.llm_provider == "openai_compatible":
+        return settings.llm_model.strip() or settings.groq_model.strip()
+    return settings.groq_model.strip()
+
+
+def is_external_llm_configured(settings: Settings) -> bool:
+    """Return True when global consent and active provider credentials are set."""
+    if not settings.allow_external_llm:
+        return False
+    if settings.llm_provider == "openai_compatible":
+        return bool(
+            settings.llm_base_url.strip()
+            and settings.llm_api_key.get_secret_value().strip()
+            and resolve_active_llm_model(settings)
+        )
+    return bool(settings.groq_api_key.get_secret_value().strip() and settings.groq_model.strip())
+
+
+def build_llm_provider(settings: Settings) -> LLMProvider:
+    """Instantiate the configured consent-gated external LLM provider."""
+    if settings.llm_provider == "openai_compatible":
+        return OpenAICompatibleLLMProvider(
+            base_url=settings.llm_base_url,
+            api_key=settings.llm_api_key,
+            model=resolve_active_llm_model(settings),
+            allow_external_llm=settings.allow_external_llm,
+            timeout_seconds=settings.provider_timeout_seconds,
+            max_tokens=settings.llm_max_output_tokens,
+            max_retries=settings.llm_max_retries,
+            max_retry_delay_seconds=float(settings.llm_max_retry_delay_seconds),
+        )
+    return GroqLLMProvider(
+        api_key=settings.groq_api_key.get_secret_value(),
+        model=settings.groq_model,
+        allow_external_llm=settings.allow_external_llm,
+        timeout_seconds=settings.provider_timeout_seconds,
+        max_tokens=settings.llm_max_output_tokens,
+        max_retries=settings.llm_max_retries,
+        max_retry_delay_seconds=float(settings.llm_max_retry_delay_seconds),
+    )
+
+
 def build_container(
     settings: Settings,
     *,
@@ -155,15 +200,7 @@ def build_container(
 
         resolved_llm = llm_provider
         if resolved_llm is None:
-            resolved_llm = GroqLLMProvider(
-                api_key=settings.groq_api_key.get_secret_value(),
-                model=settings.groq_model,
-                allow_external_llm=settings.allow_external_llm,
-                timeout_seconds=settings.provider_timeout_seconds,
-                max_tokens=settings.llm_max_output_tokens,
-                max_retries=settings.llm_max_retries,
-                max_retry_delay_seconds=float(settings.llm_max_retry_delay_seconds),
-            )
+            resolved_llm = build_llm_provider(settings)
             created_llm = resolved_llm
 
         resolved_local_reader = local_reader
@@ -233,7 +270,7 @@ def build_container(
             summaries=storage.summaries,
             reports=storage.reports,
             llm_provider=resolved_llm,
-            model_name=settings.groq_model,
+            model_name=resolve_active_llm_model(settings),
             prompt_version=settings.summary_prompt_version,
             max_summary_batch_chars=settings.max_summary_batch_chars,
             max_summary_llm_calls=settings.max_summary_llm_calls,
@@ -367,7 +404,7 @@ def make_llm_provider_probe(
     """Build passive external LLM readiness probe without sending network requests."""
 
     def _probe(settings: Settings) -> DependencyState:
-        if not settings.allow_external_llm or not settings.groq_api_key.get_secret_value().strip():
+        if not is_external_llm_configured(settings):
             return DependencyState.NOT_CONFIGURED
         container = request_or_container_getter()
         if container is None:

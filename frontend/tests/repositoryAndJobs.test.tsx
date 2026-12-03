@@ -13,7 +13,7 @@
  *   - Node.js LTS and `npm install` completed inside frontend/.
  *
  * Working Directory:
- *   c:/Users/nitin/Projects/CodebaseIntelligence/frontend
+ *   <repo-root>/frontend
  *
  * Exact Commands:
  *   npm test -- --run tests/repositoryAndJobs.test.tsx
@@ -59,7 +59,7 @@ function PollerHarness({ jobId }: { jobId: string }) {
 }
 
 describe("Repository Submission and Background Job Polling", () => {
-  it("keeps external LLM consent unchecked by default, validates inputs, and prevents double submit", async () => {
+  it("defaults consent off for local dirs, defaults on for public GitHub URLs, validates inputs, and prevents double submit", async () => {
     const onSubmit = vi.fn().mockResolvedValue(undefined);
     render(
       <RepositoryModal
@@ -75,6 +75,15 @@ describe("Repository Submission and Background Job Polling", () => {
     expect(consentCheckbox).not.toBeChecked();
 
     fireEvent.click(screen.getByText("Public GitHub URL"));
+    expect(consentCheckbox).toBeChecked();
+
+    // Switching back to Local Directory resets consent to unchecked by default.
+    fireEvent.click(screen.getByText("Local Directory"));
+    expect(consentCheckbox).not.toBeChecked();
+
+    fireEvent.click(screen.getByText("Public GitHub URL"));
+    expect(consentCheckbox).toBeChecked();
+
     fireEvent.change(screen.getByLabelText("GitHub Repository URL"), {
       target: { value: "http://user:pass@gitlab.com/org/repo" },
     });
@@ -91,7 +100,7 @@ describe("Repository Submission and Background Job Polling", () => {
     await waitFor(() => {
       expect(onSubmit).toHaveBeenCalledWith({
         source: { kind: "github", location: "https://github.com/octocat/hello-world" },
-        allow_external_llm: false,
+        allow_external_llm: true,
       });
     });
   });

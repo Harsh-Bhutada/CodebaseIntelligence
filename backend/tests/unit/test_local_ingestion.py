@@ -16,7 +16,7 @@ Prerequisites:
     - Python 3.12 virtual environment at backend/.venv with Phase 01 dependencies.
 
 Working Directory:
-    c:/Users/nitin/Projects/CodebaseIntelligence/backend
+    <repo-root>/backend
 
 Exact Commands:
     .venv\\Scripts\\python.exe -m pytest tests/unit/test_local_ingestion.py -v

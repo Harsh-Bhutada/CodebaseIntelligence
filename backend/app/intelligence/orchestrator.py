@@ -176,10 +176,15 @@ class ToolCallingOrchestrator:
 
         for round_idx in range(self._max_tool_rounds):
             est_prompt = estimate_messages_tokens(messages, tools=tool_defs)
+            synthesis_reserve = self._reserved_synthesis_tokens
+            if round_idx > 0 and span_tracker.has_any_evidence:
+                synthesis_reserve += estimate_messages_tokens(
+                    self._build_synthesis_messages(messages)
+                )
             if not budget.can_afford(
                 est_prompt,
                 min_output_tokens=256,
-                reserve_tokens=self._reserved_synthesis_tokens,
+                reserve_tokens=synthesis_reserve,
                 reserve_calls=1,
             ):
                 if budget.calls_used == 0 and not budget.can_afford(
@@ -358,6 +363,46 @@ class ToolCallingOrchestrator:
                 messages.pop(start)
         return anchor
 
+    def _build_synthesis_messages(
+        self,
+        messages: Sequence[LLMMessage],
+        *,
+        max_evidence_chars: int | None = None,
+    ) -> list[LLMMessage]:
+        """Flatten gathered TOOL evidence into a tool-free synthesis conversation."""
+        char_limit = self._max_context_chars if max_evidence_chars is None else max_evidence_chars
+        tool_evidence = [
+            msg.content
+            for msg in messages
+            if msg.role == LLMMessageRole.TOOL and msg.content.strip()
+        ]
+        synthesis_messages = [
+            msg
+            for msg in messages
+            if msg.role != LLMMessageRole.TOOL and not msg.tool_calls
+        ]
+        if tool_evidence:
+            # Prefer the most recent detailed evidence chunks when trimming to fit tight budgets.
+            selected: list[str] = []
+            used_chars = 0
+            for snippet in reversed(tool_evidence):
+                addition = len(snippet) + (2 if selected else 0)
+                if used_chars + addition <= char_limit:
+                    selected.append(snippet)
+                    used_chars += addition
+                elif not selected and char_limit > 0:
+                    selected.append(snippet[:char_limit])
+                    break
+            evidence_blob = "\n\n".join(reversed(selected))
+            final_user = (
+                f"Collected snapshot evidence:\n{evidence_blob}\n\n"
+                f"{QA_FINAL_SYNTHESIS_INSTRUCTION}"
+            )
+        else:
+            final_user = QA_FINAL_SYNTHESIS_INSTRUCTION
+        synthesis_messages.append(LLMMessage(role=LLMMessageRole.USER, content=final_user))
+        return synthesis_messages
+
     def _finalize_without_further_tools(
         self,
         *,
@@ -376,10 +421,19 @@ class ToolCallingOrchestrator:
                 warnings=sorted(set(warnings)),
             )
 
-        synthesis_messages = [
-            *messages,
-            LLMMessage(role=LLMMessageRole.USER, content=QA_FINAL_SYNTHESIS_INSTRUCTION),
-        ]
+        synthesis_messages = self._build_synthesis_messages(messages)
+        min_output_tokens = 128
+        est_synthesis = estimate_messages_tokens(synthesis_messages)
+        if not budget.can_afford(est_synthesis, min_output_tokens=min_output_tokens):
+            max_prompt_tokens = budget.remaining_tokens - min_output_tokens
+            base_tokens = estimate_messages_tokens(
+                self._build_synthesis_messages(messages, max_evidence_chars=0)
+            )
+            allowed_evidence_tokens = max(0, max_prompt_tokens - base_tokens)
+            if allowed_evidence_tokens >= 100:
+                synthesis_messages = self._build_synthesis_messages(
+                    messages, max_evidence_chars=allowed_evidence_tokens * 3
+                )
         try:
             payload = generate_validated_json(
                 llm_provider=self._llm_provider,
@@ -387,7 +441,7 @@ class ToolCallingOrchestrator:
                 response_schema=QA_ANSWER_RESPONSE_SCHEMA,
                 model_cls=QAAnswerPayload,
                 budget=budget,
-                min_output_tokens=128,
+                min_output_tokens=min_output_tokens,
                 allow_repair=True,
             )
         except BudgetExceededError:

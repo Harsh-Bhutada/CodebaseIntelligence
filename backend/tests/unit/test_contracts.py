@@ -16,7 +16,7 @@ Prerequisites:
     - Python 3.12 virtual environment at backend/.venv with Phase 00 dev dependencies.
 
 Working Directory:
-    c:/Users/nitin/Projects/CodebaseIntelligence/backend
+    <repo-root>/backend
 
 Exact Commands:
     .venv\\Scripts\\python.exe -m pytest tests/unit/test_contracts.py -v

@@ -18,7 +18,7 @@ Prerequisites:
     - Python 3.12 virtual environment at backend/.venv with networkx installed.
 
 Working Directory:
-    c:/Users/nitin/Projects/CodebaseIntelligence/backend
+    <repo-root>/backend
 
 Exact Commands:
     .venv\\Scripts\\python.exe -m pytest tests/unit/test_static_graph.py -v

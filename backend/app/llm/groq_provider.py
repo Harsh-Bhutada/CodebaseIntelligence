@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import re
 import time
 from collections.abc import Callable, Mapping, Sequence
 from typing import Any
@@ -66,21 +67,36 @@ def parse_tool_call_arguments(raw_args: object) -> dict[str, Any]:
     }
 
 
+_BODY_RETRY_HINT_RE = re.compile(
+    r"(?i)(?:retryDelay[\"'\s:]+|retry in\s+|try again in\s+)([0-9]+(?:\.[0-9]+)?)\s*s\b"
+)
+
+
 def _extract_retry_after_seconds(exc: Exception) -> float | None:
     response = getattr(exc, "response", None)
     headers = getattr(response, "headers", None) if response is not None else None
     if headers is None:
         headers = getattr(exc, "headers", None)
-    if not isinstance(headers, Mapping):
-        return None
-    for key in ("retry-after", "Retry-After"):
-        raw = headers.get(key)
-        if raw is not None:
+    if isinstance(headers, Mapping):
+        for key in ("retry-after", "Retry-After"):
+            raw = headers.get(key)
+            if raw is not None:
+                try:
+                    seconds = float(str(raw).strip())
+                except ValueError:
+                    break
+                return max(0.0, seconds)
+
+    body_text = getattr(response, "text", None)
+    candidates = [str(body_text)] if isinstance(body_text, str) else []
+    candidates.append(str(exc))
+    for text in candidates:
+        match = _BODY_RETRY_HINT_RE.search(text)
+        if match:
             try:
-                seconds = float(str(raw).strip())
+                return max(0.0, float(match.group(1)))
             except ValueError:
                 return None
-            return max(0.0, seconds)
     return None
 
 

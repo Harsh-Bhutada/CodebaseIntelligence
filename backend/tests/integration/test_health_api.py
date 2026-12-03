@@ -15,7 +15,7 @@ Prerequisites:
     - Python 3.12 virtual environment at backend/.venv with fastapi and httpx installed.
 
 Working Directory:
-    c:/Users/nitin/Projects/CodebaseIntelligence/backend
+    <repo-root>/backend
 
 Exact Commands:
     .venv\\Scripts\\python.exe -m pytest tests/integration/test_health_api.py -v

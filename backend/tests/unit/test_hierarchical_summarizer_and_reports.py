@@ -22,7 +22,7 @@ Prerequisites:
     - Python 3.12 virtual environment at backend/.venv.
 
 Working Directory:
-    c:/Users/nitin/Projects/CodebaseIntelligence/backend
+    <repo-root>/backend
 
 Exact Commands:
     .venv\\Scripts\\python.exe -m pytest tests/unit/test_hierarchical_summarizer_and_reports.py -v

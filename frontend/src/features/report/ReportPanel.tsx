@@ -90,6 +90,8 @@ export function ReportPanel({
 
   const reportPoller = useJobPoller({
     client,
+    pollIntervalMs: client.mode === "mock" ? 500 : 2500,
+    maxPolls: 480,
     onTerminal: () => {
       if (snapshotId) {
         void loadReport(snapshotId);

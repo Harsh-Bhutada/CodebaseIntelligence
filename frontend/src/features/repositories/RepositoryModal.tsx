@@ -120,6 +120,7 @@ export function RepositoryModal({
                 checked={kind === "local"}
                 onChange={() => {
                   setKind("local");
+                  setAllowExternalLlm(false);
                   setValidationError(null);
                 }}
               />
@@ -134,6 +135,7 @@ export function RepositoryModal({
                 checked={kind === "github"}
                 onChange={() => {
                   setKind("github");
+                  setAllowExternalLlm(true);
                   setValidationError(null);
                 }}
               />
@@ -173,9 +175,9 @@ export function RepositoryModal({
                 repository
               </span>
               <p className="muted-text small-text">
-                Disabled by default. Enabling permits Q&amp;A and report generation to send
-                selected, secret-filtered code snippets to the server&apos;s configured
-                external LLM provider (subject to global server policy).
+                {kind === "github"
+                  ? "Enabled by default for public GitHub repositories. Selected, secret-filtered public code snippets may be sent to the server's configured external AI provider for Q&A and reports (subject to global server policy)."
+                  : "Disabled by default for local directories. Enabling permits Q&A and report generation to send selected, secret-filtered code snippets to the server's configured external LLM provider (subject to global server policy)."}
               </p>
             </div>
           </label>

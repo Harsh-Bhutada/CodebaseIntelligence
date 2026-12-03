@@ -14,7 +14,7 @@ Prerequisites:
     - Python 3.12 virtual environment at backend/.venv with chromadb installed.
 
 Working Directory:
-    c:/Users/nitin/Projects/CodebaseIntelligence/backend
+    <repo-root>/backend
 
 Exact Commands:
     .venv\\Scripts\\python.exe -m pytest tests/unit/test_vector_retrieval.py -v
@@ -110,6 +110,8 @@ def test_embedder_validates_dimension_and_token_limits() -> None:
         max_input_tokens=5,
         model_loader=lambda *_a, **_kw: _FakeSentenceModel(dim=384, max_seq_length=5),
     )
+    assert embedder.max_input_tokens == 5
+    assert embedder.count_tokens("one two three") == 5
     with pytest.raises(InvalidInputError):
         embedder.embed(["one two three four five six"])
 

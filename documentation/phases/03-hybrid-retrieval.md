@@ -20,7 +20,7 @@
 ## 2. Verification Report
 
 ### Automated Verification (`2026-11-30`)
-- **Working Directory**: `c:\Users\nitin\Projects\CodebaseIntelligence\backend`
+- **Working Directory**: `<repo-root>\backend`
 - **Initial Failures & Fixes Applied**:
   - Fixed `_SUBTOKEN_PATTERN` lookahead in `app/retrieval/tokenizer.py` (`(?=[A-Z][a-z]|$|[0-9])`) so `HTTP2Client` cleanly tokenizes to `['http2client', 'http', '2', 'client']`.
   - Updated `test_hybrid_retrieval.py` stub chunks to use distinct `file_id`s (avoiding span-dedup collapse on shared `(fid, 1, 2)`), decoupled `docs/architecture.md` semantic dim in `phase03_retrieval_corpus.py`, tested `GraphContextExpander` cleanly with `keyword_index` + `NetworkXGraphQuery`, and wrapped long line in `phase03_retrieval_corpus.py:206`.

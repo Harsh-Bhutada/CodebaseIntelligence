@@ -7,8 +7,8 @@ Implements the frozen `Embedder` protocol targeting local CPU inference with `se
 - `LocalSentenceTransformerEmbedder`:
   - Initializes the underlying model (via `SentenceTransformer` or injected `model_loader` in tests).
   - Validates `actual_dim == expected_dimension` at initialization (`InvalidInputError` on mismatch).
-  - Exposes `model_name`, `model_revision`, `dimension`, `normalize`, and `metadata() -> EmbeddingConfigMetadata`.
-  - `_validate_token_lengths(texts)`: Checks tokenizer output against `min(max_seq_length, max_input_tokens)` with `truncation=False` and raises `InvalidInputError` instead of silently truncating.
+  - Exposes `model_name`, `model_revision`, `dimension`, `normalize`, `max_input_tokens`, `count_tokens(text)`, and `metadata() -> EmbeddingConfigMetadata`.
+  - `_validate_token_lengths(texts)`: Checks `count_tokens(text)` against `max_input_tokens` (`min(max_seq_length, self._max_input_tokens)`) with `truncation=False` and raises `InvalidInputError` instead of silently truncating.
   - `embed(texts: list[str]) -> list[list[float]]`: Encodes texts consistently with `normalize_embeddings=self._normalize`.
 
 ## Design Rationale & Testing

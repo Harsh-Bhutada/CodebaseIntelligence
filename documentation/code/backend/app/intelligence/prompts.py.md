@@ -1,7 +1,7 @@
 # `backend/app/intelligence/prompts.py`
 
 ## Purpose
-Centralizes versioned Phase 06 prompt templates, cache version identity (`build_model_version_key`), strict JSON schemas, Pydantic payload validators (`QAAnswerPayload`, `SummaryDraftPayload`, `ReportDraftPayload`), and 1-shot budget-aware schema repair (`generate_validated_json`).
+Centralizes versioned Phase 06 prompt templates (including recommended beginner entrypoint-to-internals ordering for `important_files` inside `REPORT_SYNTHESIS_SYSTEM_PROMPT`), cache version identity (`build_model_version_key`), strict JSON schemas, Pydantic payload validators (`QAAnswerPayload`, `SummaryDraftPayload`, `ReportDraftPayload`), and 1-shot budget-aware schema repair (`generate_validated_json`).
 
 ## Key Symbols & Logic
 - `DEFAULT_SUMMARY_PROMPT_VERSION = "p06-v1"` & `build_model_version_key(model_name, prompt_version) -> str`: constructs canonical `<model>@<version>` identity (`<= 255` chars) stored in `SummaryRecord.model` and `Report.model`. Any material prompt/schema/aggregation change requires bumping this version.

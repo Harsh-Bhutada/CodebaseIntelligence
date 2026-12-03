@@ -124,6 +124,8 @@ export function SearchPanel({
         <form onSubmit={(e) => void handleSubmit(e)} className="stack-md">
           <div className="search-bar-row">
             <input
+              id="search-query"
+              name="query"
               type="search"
               aria-label="Search query"
               className="text-input"
@@ -142,6 +144,8 @@ export function SearchPanel({
             <label className="field-group">
               <span>Language</span>
               <select
+                id="search-language"
+                name="language"
                 aria-label="Filter by language"
                 className="select-input"
                 value={language}
@@ -156,6 +160,8 @@ export function SearchPanel({
             <label className="field-group">
               <span>Path Prefix</span>
               <input
+                id="search-path-prefix"
+                name="pathPrefix"
                 type="text"
                 aria-label="Filter by path prefix"
                 className="text-input mono-input"
@@ -168,6 +174,8 @@ export function SearchPanel({
             <label className="field-group">
               <span>Symbol Kind</span>
               <select
+                id="search-symbol-kind"
+                name="symbolKind"
                 aria-label="Filter by symbol kind"
                 className="select-input"
                 value={symbolKind}
@@ -187,6 +195,8 @@ export function SearchPanel({
             <label className="field-group">
               <span>Result Limit</span>
               <select
+                id="search-limit"
+                name="limit"
                 aria-label="Search result limit"
                 className="select-input"
                 value={limit}

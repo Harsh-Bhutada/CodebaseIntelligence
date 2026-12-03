@@ -1,11 +1,11 @@
 # Phase 00 — Foundation and Contract Freeze
 
 **Status:** `VERIFIED`  
-**Baseline:** Local Git repository initialized at `C:/Users/nitin/Projects/CodebaseIntelligence` (ready for Phase 00 baseline commit).
+**Baseline:** Local Git repository initialized at `<repo-root>` (ready for Phase 00 baseline commit).
 
 ## 1. Summary of Changes & Approved Decisions
 - **Git & Environment Setup**:
-  - Initialized isolated Git repository in `CodebaseIntelligence/` without altering parent `C:\Users\nitin\.git` or adding remotes (`git rev-parse --show-toplevel` confirmed `C:/Users/nitin/Projects/CodebaseIntelligence`).
+  - Initialized isolated Git repository in `CodebaseIntelligence/` without altering parent `<user-home>\.git` or adding remotes (`git rev-parse --show-toplevel` confirmed `<repo-root>`).
   - Installed Python `3.12.16` via `uv` (`requires-python = ">=3.12,<3.13"`), created `backend/.venv`, and locked Phase 00 dependencies in `backend/uv.lock`. Global Python `3.13.1` left untouched.
   - Installed frontend dependencies in `frontend/node_modules` and `frontend/package-lock.json`.
   - Created `.gitignore` and optional `compose.yaml` (PostgreSQL 16 bound to `127.0.0.1:5432`, unused in Phase 00).
@@ -39,13 +39,13 @@
 5. Ruff reported 17 style/import errors (subsequently 2 `I001` errors due to `[tool.ruff] src = ["app", "tests"]`); fixed line lengths, `UP046`, `B008`, and `[tool.ruff] src = ["."]`.
 
 ### Passing Rerun & Final Command Results
-- **Git root check** (`c:\Users\nitin\Projects\CodebaseIntelligence`):
-  - `git rev-parse --show-toplevel` -> `C:/Users/nitin/Projects/CodebaseIntelligence` (**PASS**)
-- **Backend** (`c:\Users\nitin\Projects\CodebaseIntelligence\backend`):
+- **Git root check** (`<repo-root>`):
+  - `git rev-parse --show-toplevel` -> `<repo-root>` (**PASS**)
+- **Backend** (`<repo-root>\backend`):
   - `.venv\Scripts\python.exe -m pytest tests -v` -> **38 passed, 1 warning in 2.50s** (0 failed, 0 skipped; warning is Starlette `httpx2` deprecation notice) (**PASS**)
   - `.venv\Scripts\ruff.exe check app tests` -> **Passed (0 errors)** (**PASS**)
   - `.venv\Scripts\mypy.exe app` -> **Success: no issues found in 21 source files** (**PASS**)
-- **Frontend** (`c:\Users\nitin\Projects\CodebaseIntelligence\frontend`):
+- **Frontend** (`<repo-root>\frontend`):
   - `npm test -- --run` -> **1 test file passed, 3 tests passed (`tests/App.test.tsx`)** (**PASS**)
   - `npm run typecheck` -> **`tsc -b --noEmit` exited cleanly (0 errors)** (**PASS**)
   - `npm run build` -> **`tsc -b && vite build` built 30 modules in 1.10s** (**PASS**)

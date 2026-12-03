@@ -15,7 +15,7 @@
  *   - Node.js LTS and `npm install` completed inside frontend/.
  *
  * Working Directory:
- *   c:/Users/nitin/Projects/CodebaseIntelligence/frontend
+ *   <repo-root>/frontend
  *
  * Exact Commands:
  *   npx vitest run tests/fullstackContractSmoke.test.tsx
@@ -286,7 +286,9 @@ describe("Phase 09 Live HTTP Client & App State Integration", () => {
     expect(await screen.findByText("Live Synced Report")).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("tab", { name: "Overview" }));
-    expect(await screen.findByText("READY")).toBeInTheDocument();
+    expect(
+      await screen.findByText("READY", { selector: ".metric-value" }),
+    ).toBeInTheDocument();
 
     // Chat citation click navigates to Code Explorer and highlights lines 14-22.
     fireEvent.click(screen.getByRole("tab", { name: "Grounded Q&A" }));
