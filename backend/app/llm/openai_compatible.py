@@ -258,12 +258,15 @@ class OpenAICompatibleLLMProvider:
                 )
                 if is_transient and attempt < self._max_retries:
                     retry_after = _extract_retry_after_seconds(exc)
-                    is_rate_limit = (
-                        isinstance(exc, _HttpStatusError) and exc.status_code == 429
-                    ) or getattr(exc, "status_code", None) == 429
+                    status_code = (
+                        exc.status_code
+                        if isinstance(exc, _HttpStatusError)
+                        else getattr(exc, "status_code", None)
+                    )
+                    is_capacity_throttle = status_code in (429, 503)
                     base_delay = (
                         max(self._initial_retry_delay_seconds, 4.0)
-                        if is_rate_limit
+                        if is_capacity_throttle
                         else self._initial_retry_delay_seconds
                     )
                     exp_delay = base_delay * (2**attempt)

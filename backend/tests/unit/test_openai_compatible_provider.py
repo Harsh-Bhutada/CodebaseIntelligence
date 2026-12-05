@@ -269,7 +269,7 @@ def test_openai_compatible_parses_google_body_retry_delay_and_uses_429_backoff()
                 ],
             )
         if attempts == 2:
-            return httpx.Response(429, text="rate limited without retry hint")
+            return httpx.Response(503, text="high demand spike")
         return httpx.Response(
             200,
             json={

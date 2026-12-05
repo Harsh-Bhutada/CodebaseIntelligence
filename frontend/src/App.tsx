@@ -294,6 +294,8 @@ export function App({ initialApiMode }: AppProps) {
 
   const jobPoller = useJobPoller({
     client,
+    pollIntervalMs: client.mode === "mock" ? 500 : 2500,
+    maxPolls: 360,
     onTerminal: handleTerminalJob,
   });
 

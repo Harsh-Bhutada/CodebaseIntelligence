@@ -268,7 +268,8 @@ FILE_SUMMARY_SYSTEM_PROMPT = (
 MODULE_SUMMARY_SYSTEM_PROMPT = (
     "Synthesize a module/directory summary strictly from the provided child file summaries and "
     "static graph dependencies. Do not invent unobserved behavior or external frameworks. "
-    "Carry forward ONLY verified child evidence spans. Respond strictly as JSON matching: "
+    "Carry forward ONLY verified child evidence spans (keep evidence concise: at most 12 most "
+    "representative spans). Respond strictly as JSON matching: "
     '{"summary": string, "claims": [{"statement": string, '
     '"evidence": [{"file_id": string, "path": string, "start_line": int, "end_line": int}], '
     '"is_inferred": bool}], '
@@ -280,7 +281,8 @@ MODULE_SUMMARY_SYSTEM_PROMPT = (
 REPOSITORY_SUMMARY_SYSTEM_PROMPT = (
     "Synthesize a repository-level architectural summary strictly from the provided module "
     "summaries and static graph/unresolved counts. Explicitly distinguish verified static facts "
-    "from inferred architecture and note unresolved/incomplete coverage. "
+    "from inferred architecture and note unresolved/incomplete coverage (keep evidence concise: "
+    "at most 15 most representative spans). "
     "Respond strictly as JSON matching: "
     '{"summary": string, "claims": [{"statement": string, '
     '"evidence": [{"file_id": string, "path": string, "start_line": int, "end_line": int}], '

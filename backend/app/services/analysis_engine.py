@@ -69,7 +69,7 @@ _TOKEN_SPLIT_CHUNK_NAMESPACE = uuid.UUID("b9d8c112-4091-4f5a-8e33-2c138e047099")
 
 def _split_chunk_id(chunk: Chunk, start_line: int, end_line: int, part_index: int) -> str:
     seed = (
-        f"{chunk.snapshot_id}:{chunk.file_id}:{start_line}:"
+        f"{chunk.snapshot_id}:{chunk.file_id}:{chunk.id}:{start_line}:"
         f"{end_line}:{chunk.symbol_id or ''}:{part_index}"
     )
     return str(uuid.uuid5(_TOKEN_SPLIT_CHUNK_NAMESPACE, seed))
@@ -454,6 +454,18 @@ class IntegratedAnalysisEngine:
                     count_tokens=token_counter,
                     max_tokens=max_tokens,
                 )
+
+            seen_chunk_ids: set[str] = set()
+            deduped_chunks: list[Chunk] = []
+            for idx_chunk, ch in enumerate(all_chunks):
+                if ch.id in seen_chunk_ids:
+                    unique_id = str(
+                        uuid.uuid5(_TOKEN_SPLIT_CHUNK_NAMESPACE, f"{ch.id}:dup:{idx_chunk}")
+                    )
+                    ch = ch.model_copy(update={"id": unique_id})
+                seen_chunk_ids.add(ch.id)
+                deduped_chunks.append(ch)
+            all_chunks = deduped_chunks
 
             stage = "graphing"
             _notify(stage, 0.55)
